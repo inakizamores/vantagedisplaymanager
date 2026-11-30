@@ -120,4 +120,110 @@ public sealed class ShortcutReconcilerTests : IDisposable
 
         Assert.Equal(before, File.ReadAllBytes(_lnk));
     }
+
+    // --- The launch-time pass runs on a background thread while the window is already usable,
+    // so whatever the user does during it has to survive it.
+
+    /// <summary>
+    /// Runs Reconcile over enough damaged shortcuts to keep it busy, and calls
+    /// <paramref name="meanwhile"/> once it is provably under way. One profile has also lost its
+    /// shortcut, so the pass has something to write back at the end.
+    /// </summary>
+    private void DuringReconcile(Action meanwhile)
+    {
+        Preset(_presetIcon, shortcutIcon: Exe);
+        for (var i = 0; i < 60; i++)
+            AddProfile($"Filler {i}", Path.Combine(_dir, $"Filler {i}.lnk"), createFile: true);
+        AddProfile("Lost", Path.Combine(_dir, "Lost.lnk"), createFile: false);
+
+        // Watched by timestamp: opening the file to look inside could block the repair itself.
+        File.SetLastWriteTimeUtc(_lnk, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var pass = Task.Run(() => ShortcutReconciler.Reconcile(_store));
+        Assert.True(SpinWait.SpinUntil(
+            () => File.GetLastWriteTimeUtc(_lnk).Year > 2020, TimeSpan.FromSeconds(30)));
+        meanwhile();
+        Assert.True(pass.Wait(TimeSpan.FromSeconds(60)));
+
+        // It did do its own job, not just stay out of the way.
+        Assert.Null(_store.Find("Lost")!.ShortcutPaths);
+    }
+
+    private VantageProfile AddProfile(string name, string? shortcut, bool createFile)
+    {
+        var profile = new VantageProfile
+        {
+            Id = Guid.NewGuid(),
+            Name = name,
+            IconPath = _presetIcon,
+            ShortcutPaths = shortcut is null ? null : [shortcut],
+            Displays = [],
+            Replay = new ReplayPayload { Paths = [], Modes = [], AdapterPaths = [] },
+        };
+        if (shortcut is not null && createFile)
+            ShortcutService.CreateAt(shortcut, "", "", Exe);
+        _store.Upsert(profile);
+        return profile;
+    }
+
+    [Fact]
+    public void ProfileRestoredDuringReconcile_IsNotLost()
+    {
+        var archive = new ProfileArchive(_store);
+        var parked = AddProfile("Parked", shortcut: null, createFile: false);
+        archive.Archive(parked.Id, "Desk");
+
+        // Restoring deletes the archive file, so a lost profile here is gone for good.
+        DuringReconcile(() => archive.Restore(archive.Load()[0].Profiles[0]));
+
+        Assert.NotNull(_store.Find(parked.Id.ToString()));
+    }
+
+    [Fact]
+    public void ProfileArchivedDuringReconcile_DoesNotComeBack()
+    {
+        var archive = new ProfileArchive(_store);
+        var leaving = AddProfile("Leaving", shortcut: null, createFile: false);
+
+        DuringReconcile(() => archive.Archive(leaving.Id, "Desk"));
+
+        Assert.Null(_store.Find(leaving.Id.ToString()));
+        Assert.Equal(leaving.Id, Assert.Single(Assert.Single(archive.Load()).Profiles).Profile.Id);
+    }
+
+    [Fact]
+    public void ProfileEditedDuringReconcile_KeepsTheEdit()
+    {
+        DuringReconcile(() =>
+        {
+            var edited = _store.Find("Lost")!;
+            edited.Hotkey = "Ctrl+Alt+9";
+            _store.Upsert(edited);
+        });
+
+        Assert.Equal("Ctrl+Alt+9", _store.Find("Lost")!.Hotkey);
+    }
+
+    [Fact]
+    public void Reconcile_ForgetsOnlyTheShortcutThatIsGone()
+    {
+        var profile = AddProfile("Two", Path.Combine(_dir, "Two.lnk"), createFile: true);
+        profile.ShortcutPaths!.Add(Path.Combine(_dir, "Deleted.lnk"));
+        _store.Upsert(profile);
+
+        ShortcutReconciler.Reconcile(_store);
+
+        AssertPath(Path.Combine(_dir, "Two.lnk"), Assert.Single(_store.Find("Two")!.ShortcutPaths!));
+    }
+
+    [Fact]
+    public void Reconcile_NothingForgotten_DoesNotRewriteTheStore()
+    {
+        Preset(_presetIcon, shortcutIcon: Exe); // repaired on disk, nothing to record
+        var before = File.ReadAllBytes(_store.FilePath);
+
+        ShortcutReconciler.Reconcile(_store);
+
+        AssertPath(_presetIcon, ShortcutService.IconOf(_lnk));
+        Assert.Equal(before, File.ReadAllBytes(_store.FilePath));
+    }
 }
