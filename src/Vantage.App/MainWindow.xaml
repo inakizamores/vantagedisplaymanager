@@ -111,7 +111,22 @@
                 </ItemsControl>
 
                 <!-- Profiles -->
-                <ui:TextBlock FontTypography="Subtitle" Text="Profiles" Margin="0,20,0,8" />
+                <Grid Margin="0,20,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ui:TextBlock Grid.Column="0" FontTypography="Subtitle" Text="Profiles" />
+                    <ui:Button
+                        Grid.Column="1"
+                        Appearance="Secondary"
+                        Icon="{ui:SymbolIcon Archive24}"
+                        Content="Archive…"
+                        ToolTip="Put the profiles for a setup you aren't using into an archive folder"
+                        IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}"
+                        Visibility="{Binding HasProfiles, Converter={StaticResource BoolToVis}}"
+                        Command="{Binding ArchiveProfilesCommand}" />
+                </Grid>
 
                 <Grid Margin="0,0,0,12">
                     <Grid.ColumnDefinitions>
@@ -244,6 +259,14 @@
                                         Margin="8,0,0,0"
                                         VerticalAlignment="Stretch"
                                         Appearance="Secondary"
+                                        Icon="{ui:SymbolIcon Archive24}"
+                                        ToolTip="Move this profile to the archive"
+                                        Command="{Binding DataContext.ArchiveProfilesCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding}" />
+                                    <ui:Button
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Stretch"
+                                        Appearance="Secondary"
                                         Icon="{ui:SymbolIcon Delete24}"
                                         ToolTip="Delete profile"
                                         Command="{Binding DataContext.DeleteProfileCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
@@ -253,6 +276,113 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+
+                <!-- Archive: one collapsed card per folder, so setups that aren't on the desk
+                     stay out of the way of the ones that are. -->
+                <StackPanel Visibility="{Binding HasArchive, Converter={StaticResource BoolToVis}}">
+                    <ui:TextBlock FontTypography="Subtitle" Text="Archive" Margin="0,20,0,8" />
+
+                    <ItemsControl ItemsSource="{Binding ArchiveFolders}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:ArchiveFolderViewModel}">
+                                <ui:CardExpander
+                                    Margin="0,0,0,8"
+                                    Icon="{ui:SymbolIcon Folder24}"
+                                    IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
+                                    <ui:CardExpander.Header>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <ui:TextBlock
+                                                    FontTypography="BodyStrong"
+                                                    Text="{Binding Name}"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    ToolTip="{Binding Name}" />
+                                                <TextBlock
+                                                    Text="{Binding SummaryText}"
+                                                    FontSize="12"
+                                                    Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                            </StackPanel>
+                                            <ui:Button
+                                                Grid.Column="1"
+                                                Margin="8,0,0,0"
+                                                VerticalAlignment="Stretch"
+                                                Appearance="Secondary"
+                                                Icon="{ui:SymbolIcon FolderOpen24}"
+                                                ToolTip="Show this folder in Explorer"
+                                                Command="{Binding DataContext.OpenArchiveFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}" />
+                                            <ui:Button
+                                                Grid.Column="2"
+                                                Margin="8,0,8,0"
+                                                VerticalAlignment="Stretch"
+                                                Appearance="Secondary"
+                                                Icon="{ui:SymbolIcon ArrowUndo24}"
+                                                Content="Restore all"
+                                                ToolTip="Move every profile in this folder back to your active list"
+                                                IsEnabled="{Binding DataContext.IsBusy, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBool}}"
+                                                Command="{Binding DataContext.RestoreArchiveFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}" />
+                                        </Grid>
+                                    </ui:CardExpander.Header>
+
+                                    <ItemsControl ItemsSource="{Binding Profiles}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type vm:ArchivedProfileViewModel}">
+                                                <Grid Margin="0,4">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Image
+                                                        Grid.Column="0"
+                                                        Source="{Binding LayoutImage}"
+                                                        Width="88"
+                                                        Height="40"
+                                                        Margin="0,0,14,0"
+                                                        Opacity="0.7"
+                                                        VerticalAlignment="Center"
+                                                        RenderOptions.BitmapScalingMode="HighQuality" />
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                        <ui:TextBlock FontTypography="BodyStrong" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock
+                                                            Text="{Binding SummaryText}"
+                                                            FontSize="12"
+                                                            TextTrimming="CharacterEllipsis"
+                                                            Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                                    </StackPanel>
+                                                    <ui:Button
+                                                        Grid.Column="2"
+                                                        Margin="8,0,0,0"
+                                                        Appearance="Secondary"
+                                                        Content="Restore"
+                                                        IsEnabled="{Binding DataContext.IsBusy, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBool}}"
+                                                        Command="{Binding DataContext.RestoreArchivedProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}" />
+                                                    <ui:Button
+                                                        Grid.Column="3"
+                                                        Margin="8,0,0,0"
+                                                        VerticalAlignment="Center"
+                                                        Appearance="Secondary"
+                                                        Icon="{ui:SymbolIcon Delete24}"
+                                                        ToolTip="Delete from the archive"
+                                                        Command="{Binding DataContext.DeleteArchivedProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ui:CardExpander>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
 
                 <!-- Settings -->
                 <ui:TextBlock FontTypography="Subtitle" Text="Settings" Margin="0,20,0,8" />

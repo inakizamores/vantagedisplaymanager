@@ -105,8 +105,7 @@ public partial class ProfileItemViewModel(VantageProfile profile) : ObservableOb
         IsActive = match.IsActive;
         IsPossible = match.IsPossible;
         StatusText = match.IsActive ? "Active" : match.IsPossible ? "" : "Displays not connected";
-        SummaryText = string.Join("  ·  ", profile.Displays.Where(d => d.Enabled)
-            .Select(d => $"{d.Width}×{d.Height}@{Math.Round(d.RefreshMillihertz / 1000.0)}"));
+        SummaryText = Summarize(profile);
         HotkeyText = profile.Hotkey is { Length: > 0 } h ? HotkeyService.FormatGesture(h) : "";
         LayoutImage = LayoutThumbnail.Render(ThumbnailDisplay.From(profile));
 
@@ -118,16 +117,44 @@ public partial class ProfileItemViewModel(VantageProfile profile) : ObservableOb
             : $"Shortcut on {string.Join(" and ", shortcuts.Select(DescribeLocation).Distinct())} — click to change or remove it";
     }
 
+    internal static string Summarize(VantageProfile profile) =>
+        string.Join("  ·  ", profile.Displays.Where(d => d.Enabled)
+            .Select(d => $"{d.Width}×{d.Height}@{Math.Round(d.RefreshMillihertz / 1000.0)}"));
+
     private static string DescribeLocation(string shortcutPath) =>
         string.Equals(System.IO.Path.GetDirectoryName(shortcutPath), ShortcutService.DesktopFolder, StringComparison.OrdinalIgnoreCase)
             ? "your desktop"
             : "the Start menu";
 }
 
+/// <summary>One archived profile, as a row inside its folder's card.</summary>
+public sealed class ArchivedProfileViewModel(ArchivedProfile archived)
+{
+    public ArchivedProfile Archived { get; } = archived;
+    public string Name => Archived.Profile.Name;
+    public string SummaryText { get; } = ProfileItemViewModel.Summarize(archived.Profile);
+    public System.Windows.Media.ImageSource LayoutImage { get; } =
+        LayoutThumbnail.Render(ThumbnailDisplay.From(archived.Profile));
+}
+
+/// <summary>One archive folder, as an expandable card.</summary>
+public partial class ArchiveFolderViewModel(ArchiveFolder folder) : ObservableObject
+{
+    public ArchiveFolder Folder { get; } = folder;
+    public string Name => Folder.Name;
+    public string SummaryText { get; } =
+        $"{(folder.Profiles.Count == 1 ? "1 profile" : $"{folder.Profiles.Count} profiles")} · archived {folder.Profiles.Max(p => p.ArchivedAt):d}";
+    public List<ArchivedProfileViewModel> Profiles { get; } =
+        folder.Profiles.Select(p => new ArchivedProfileViewModel(p)).ToList();
+
+    [ObservableProperty] private bool _isExpanded;
+}
+
 public partial class MainViewModel : ObservableObject
 {
     private readonly DisplayService _displayService;
     private readonly ProfileStore _store;
+    private readonly ProfileArchive _archive;
     private readonly ApplyEngine _engine;
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private bool _suppressSettingSideEffects;
@@ -136,6 +163,7 @@ public partial class MainViewModel : ObservableObject
     {
         _displayService = displayService;
         _store = store;
+        _archive = new ProfileArchive(store);
         _engine = engine;
 
         // A copy that can't self-update should say so up front, not after a dead button press.
@@ -333,6 +361,7 @@ public partial class MainViewModel : ObservableObject
 
     public ObservableCollection<DisplayItemViewModel> Displays { get; } = [];
     public ObservableCollection<ProfileItemViewModel> Profiles { get; } = [];
+    public ObservableCollection<ArchiveFolderViewModel> ArchiveFolders { get; } = [];
 
     [ObservableProperty] private string _newProfileName = "";
     [ObservableProperty] private bool _isBusy;
@@ -351,11 +380,13 @@ public partial class MainViewModel : ObservableObject
         {
             var snapshot = await Task.Run(_displayService.Capture);
             var envelope = await Task.Run(_store.Load);
+            var archive = await Task.Run(_archive.Load);
 
             await _dispatcher.InvokeAsync(() =>
             {
                 SyncDisplays(snapshot);
                 SyncProfiles(envelope, snapshot);
+                SyncArchive(archive);
 
                 // The store repaired itself from a damaged file — the user should know
                 // recent changes may be gone.
@@ -448,6 +479,23 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Drives the first-run empty state under the profile list.</summary>
     [ObservableProperty] private bool _hasProfiles = true;
 
+    private void SyncArchive(IReadOnlyList<ArchiveFolder> folders)
+    {
+        // Rebuilt outright — the archive is small and rarely changes — but a card the user has
+        // open must not snap shut because a monitor woke up and triggered a refresh.
+        var open = ArchiveFolders.Where(f => f.IsExpanded).Select(f => f.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        ArchiveFolders.Clear();
+        foreach (var folder in folders)
+            ArchiveFolders.Add(new ArchiveFolderViewModel(folder) { IsExpanded = open.Contains(folder.Name) });
+
+        HasArchive = ArchiveFolders.Count > 0;
+    }
+
+    /// <summary>The Archive section only exists once there is something in it.</summary>
+    [ObservableProperty] private bool _hasArchive;
+
     // --- Hotkeys ---
 
     private HotkeyService? _hotkeys;
@@ -530,7 +578,7 @@ public partial class MainViewModel : ObservableObject
 
         if (item is null)
         {
-            ShowStatus("Shortcut is out of date", $"No profile called '{target}' — it was renamed or deleted.",
+            ShowStatus("Shortcut is out of date", $"No profile called '{target}' — it was renamed, archived or deleted.",
                 Wpf.Ui.Controls.InfoBarSeverity.Warning);
             return;
         }
@@ -910,6 +958,156 @@ public partial class MainViewModel : ObservableObject
         await RefreshAsync();
         ShowStatus("Profile deleted", $"'{item.Name}' removed.", Wpf.Ui.Controls.InfoBarSeverity.Informational);
     }
+
+    // --- Archive ---
+
+    /// <summary>With no item, offers every profile; from a profile's own button, just that one.</summary>
+    [RelayCommand]
+    private async Task ArchiveProfilesAsync(ProfileItemViewModel? item)
+    {
+        if (IsBusy)
+            return;
+
+        var dialog = new ArchiveWindow(
+            Profiles.Select(p => p.Profile).ToList(), item?.Id, ArchiveFolders.Select(f => f.Name))
+        {
+            Owner = System.Windows.Application.Current.MainWindow,
+        };
+        if (dialog.ShowDialog() != true)
+            return;
+
+        try
+        {
+            var count = 0;
+            foreach (var profile in dialog.Selection)
+            {
+                if (_archive.Archive(profile.Id, dialog.FolderName) is not { } archived)
+                    continue;
+
+                // Dead links otherwise. The paths stay recorded in the archived copy, so
+                // restoring puts the files — and any Start pin made against them — back.
+                foreach (var path in archived.Profile.ShortcutPaths ?? [])
+                    ShortcutService.Delete(path);
+                count++;
+            }
+
+            ShowStatus("Archived",
+                $"{Count(count)} moved to '{dialog.FolderName}'. Restore any time from the Archive section.",
+                Wpf.Ui.Controls.InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            ShowStatus("Could not archive", ex.Message, Wpf.Ui.Controls.InfoBarSeverity.Error);
+        }
+
+        await RefreshAsync();
+    }
+
+    [RelayCommand]
+    private Task RestoreArchivedProfileAsync(ArchivedProfileViewModel item) => RestoreAsync([item.Archived]);
+
+    [RelayCommand]
+    private Task RestoreArchiveFolderAsync(ArchiveFolderViewModel folder) => RestoreAsync(folder.Folder.Profiles);
+
+    private async Task RestoreAsync(IReadOnlyList<ArchivedProfile> items)
+    {
+        if (IsBusy)
+            return;
+
+        // Two setups usually reuse the same names ("Wide", "Wide HDR"). Restoring over them is
+        // safe but leaves a list of near-duplicates, which is rarely what was meant.
+        var clashes = items.Count(i => Profiles.Any(p =>
+            string.Equals(p.Name, i.Profile.Name, StringComparison.OrdinalIgnoreCase)));
+        if (clashes > 0)
+        {
+            var box = new Wpf.Ui.Controls.MessageBox
+            {
+                Title = "Names already in use",
+                Content = $"{(clashes == 1 ? "1 of these names is" : $"{clashes} of these names are")} taken by your active profiles, " +
+                          "so the restored copies will be numbered, like \"Wide (2)\", and leave their hotkeys and shortcuts " +
+                          "with the active ones.\n\nTo swap setups instead, cancel and archive your active profiles first.",
+                PrimaryButtonText = "Restore anyway",
+                CloseButtonText = "Cancel",
+            };
+            if (await box.ShowDialogAsync() != Wpf.Ui.Controls.MessageBoxResult.Primary)
+                return;
+        }
+
+        try
+        {
+            var adjusted = new List<string>();
+            foreach (var item in items)
+            {
+                var result = _archive.Restore(item);
+                ShortcutReconciler.RecreateFor(result.Profile);
+                if (result.Renamed)
+                    adjusted.Add($"'{item.Profile.Name}' is now '{result.Profile.Name}'");
+                if (result.HotkeyDropped)
+                    adjusted.Add($"'{result.Profile.Name}' lost its hotkey to an active profile");
+            }
+
+            ShowStatus("Restored",
+                adjusted.Count == 0
+                    ? $"{Count(items.Count)} back in your active list."
+                    : $"{Count(items.Count)} back in your active list. {string.Join("  ·  ", adjusted)}",
+                Wpf.Ui.Controls.InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            ShowStatus("Could not restore", ex.Message, Wpf.Ui.Controls.InfoBarSeverity.Error);
+        }
+
+        await RefreshAsync();
+    }
+
+    [RelayCommand]
+    private async Task DeleteArchivedProfileAsync(ArchivedProfileViewModel item)
+    {
+        var box = new Wpf.Ui.Controls.MessageBox
+        {
+            Title = "Delete archived profile",
+            Content = $"Delete '{item.Name}' from '{item.Archived.Folder}'? This cannot be undone.",
+            PrimaryButtonText = "Delete",
+            CloseButtonText = "Cancel",
+        };
+        if (await box.ShowDialogAsync() != Wpf.Ui.Controls.MessageBoxResult.Primary)
+            return;
+
+        try
+        {
+            _archive.Delete(item.Archived);
+
+            // A copy can share its id with an active profile; that one still needs the icon.
+            if (Profiles.All(p => p.Id != item.Archived.Profile.Id))
+                ShortcutIcon.DeleteFor(item.Archived.Profile.Id);
+            ShowStatus("Archived profile deleted", $"'{item.Name}' removed.", Wpf.Ui.Controls.InfoBarSeverity.Informational);
+        }
+        catch (Exception ex)
+        {
+            ShowStatus("Could not delete", ex.Message, Wpf.Ui.Controls.InfoBarSeverity.Error);
+        }
+
+        await RefreshAsync();
+    }
+
+    [RelayCommand]
+    private void OpenArchiveFolder(ArchiveFolderViewModel folder)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = folder.Folder.Path,
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex)
+        {
+            ShowStatus("Could not open the folder", ex.Message, Wpf.Ui.Controls.InfoBarSeverity.Error);
+        }
+    }
+
+    private static string Count(int n) => n == 1 ? "1 profile" : $"{n} profiles";
 
     public async Task ToggleHdrAsync(DisplayItemViewModel display, bool enable)
     {

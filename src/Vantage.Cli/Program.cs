@@ -46,6 +46,12 @@ internal static class Program
                     return Active(displayService, store, json);
                 case "delete":
                     return Delete(store, args.Skip(1).ToArray());
+                case "archive":
+                    return Archive(store, args.Skip(1).ToArray());
+                case "archived":
+                    return Archived(store, json);
+                case "restore":
+                    return Restore(store, args.Skip(1).ToArray());
                 case "hdr":
                     return await Hdr(displayService, args.Skip(1).ToArray());
                 case "modes":
@@ -79,6 +85,10 @@ internal static class Program
               vantagectl apply <name-or-id>         Apply a saved profile (verified)
               vantagectl active [--json]            Show which profile matches the current state
               vantagectl delete <name-or-id>        Delete a profile
+              vantagectl archive <name-or-id>|--all --to <folder>
+                                                    Move profiles into an archive folder
+              vantagectl archived [--json]          Show archive folders and what is in them
+              vantagectl restore <folder>[/<name>]  Bring back a whole folder, or one profile
               vantagectl hdr <on|off> [display#]    Toggle HDR (all HDR-capable displays, or one)
               vantagectl modes [display#]           List supported resolutions/refresh rates
               vantagectl variant <name> --display <n> [--res WxH] [--hz N] [--hdr on|off]
@@ -242,6 +252,102 @@ internal static class Program
         }
         store.Delete(profile.Id);
         Console.WriteLine($"Deleted '{profile.Name}'.");
+        return 0;
+    }
+
+    private static int Archive(ProfileStore store, string[] args)
+    {
+        var to = Array.IndexOf(args, "--to");
+        var folder = to >= 0 ? string.Join(' ', args[(to + 1)..]) : "";
+        var what = to >= 0 ? string.Join(' ', args[..to]) : "";
+        if (what.Length == 0 || folder.Length == 0)
+        {
+            Console.Error.WriteLine("usage: vantagectl archive <name-or-id>|--all --to <folder>");
+            return 1;
+        }
+        if (ProfileArchive.NormalizeFolderName(folder) is null)
+        {
+            Console.Error.WriteLine($"'{folder}' can't be used as a folder name.");
+            return 1;
+        }
+
+        var profiles = what == "--all" ? store.Load().Profiles : store.Find(what) is { } one ? [one] : [];
+        if (profiles.Count == 0)
+        {
+            Console.Error.WriteLine("Profile not found.");
+            return 2;
+        }
+
+        var archive = new ProfileArchive(store);
+        foreach (var profile in profiles)
+        {
+            if (archive.Archive(profile.Id, folder) is { } archived)
+                Console.WriteLine($"Archived '{profile.Name}' -> {archived.FilePath}");
+        }
+        return 0;
+    }
+
+    private static int Archived(ProfileStore store, bool json)
+    {
+        var folders = new ProfileArchive(store).Load();
+        if (json)
+        {
+            var rows = folders.Select(f => new
+            {
+                folder = f.Name,
+                profiles = f.Profiles.Select(p => new
+                {
+                    p.Profile.Id,
+                    p.Profile.Name,
+                    p.ArchivedAt,
+                    displays = p.Profile.Displays.Count,
+                }),
+            });
+            Console.WriteLine(JsonSerializer.Serialize(rows, JsonOut));
+            return 0;
+        }
+
+        if (folders.Count == 0)
+            Console.WriteLine("The archive is empty.");
+        foreach (var folder in folders)
+        {
+            Console.WriteLine($"{folder.Name}/");
+            foreach (var p in folder.Profiles)
+                Console.WriteLine($"  {p.Profile.Name,-30} {p.Profile.Displays.Count} display(s)  archived {p.ArchivedAt:yyyy-MM-dd}");
+        }
+        return 0;
+    }
+
+    private static int Restore(ProfileStore store, string[] args)
+    {
+        // A folder name can't contain a slash, so the first one always ends it.
+        var parts = string.Join(' ', args).Split('/', 2, StringSplitOptions.TrimEntries);
+        if (parts[0].Length == 0)
+        {
+            Console.Error.WriteLine("usage: vantagectl restore <folder>[/<name>]");
+            return 1;
+        }
+
+        var archive = new ProfileArchive(store);
+        var matches = archive.Load()
+            .Where(f => string.Equals(f.Name, parts[0], StringComparison.OrdinalIgnoreCase))
+            .SelectMany(f => f.Profiles)
+            .Where(p => parts.Length < 2 || parts[1].Length == 0
+                || string.Equals(p.Profile.Name, parts[1], StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (matches.Count == 0)
+        {
+            Console.Error.WriteLine("Nothing in the archive matches (see: vantagectl archived).");
+            return 2;
+        }
+
+        foreach (var match in matches)
+        {
+            var result = archive.Restore(match);
+            Console.WriteLine($"Restored '{match.Profile.Name}'"
+                + (result.Renamed ? $" as '{result.Profile.Name}' (the name was taken)" : "")
+                + (result.HotkeyDropped ? ", without its hotkey (another profile uses it)" : ""));
+        }
         return 0;
     }
 
