@@ -171,15 +171,10 @@ internal static class Program
         }
 
         var name = string.Join(' ', args);
-        var existing = store.Find(name);
         var snapshot = displayService.Capture();
-        var profile = ProfileStore.FromSnapshot(snapshot, name);
-        if (existing is not null)
-        {
-            profile = profile with { Id = existing.Id, CreatedAt = existing.CreatedAt };
-            Console.WriteLine($"Updating existing profile '{name}'.");
-        }
-        store.Upsert(profile);
+        var (profile, replaced) = store.SaveByName(ProfileStore.FromSnapshot(snapshot, name));
+        if (replaced)
+            Console.WriteLine($"Updated existing profile '{name}'.");
         Console.WriteLine($"Saved profile '{name}' with {profile.Displays.Count} display(s) -> {store.FilePath}");
         return 0;
     }
@@ -435,13 +430,9 @@ internal static class Program
             },
         ]);
 
-        var existing = store.Find(name);
-        if (existing is not null)
-        {
-            profile = profile with { Id = existing.Id, CreatedAt = existing.CreatedAt };
-            Console.WriteLine($"Updating existing profile '{name}'.");
-        }
-        store.Upsert(profile);
+        (profile, var replaced) = store.SaveByName(profile);
+        if (replaced)
+            Console.WriteLine($"Updated existing profile '{name}'.");
 
         var d0 = profile.Displays.First(p => p.Identity.StableId == target.Identity.StableId);
         Console.WriteLine($"Saved variant '{name}': {target.Identity.FriendlyName} -> {d0.Width}x{d0.Height} @ {Math.Round(d0.RefreshMillihertz / 1000.0)} Hz" +

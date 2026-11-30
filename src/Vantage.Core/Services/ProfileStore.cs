@@ -237,29 +237,92 @@ public sealed class ProfileStore
         return envelope.Profiles.FirstOrDefault(p => string.Equals(p.Name, idOrName, StringComparison.OrdinalIgnoreCase));
     }
 
-    public void Upsert(VantageProfile profile)
+    /// <summary>
+    /// Edits the store in place: loads it fresh, runs <paramref name="edit"/>, and saves only if
+    /// that returns true. The lock is held throughout, so nothing another thread or process
+    /// saves can be overwritten. This is the way to change the store — a <see cref="Load"/>
+    /// followed later by a <see cref="Save"/> silently undoes whatever happened in between.
+    /// Keep <paramref name="edit"/> quick; everyone else is waiting on it.
+    /// </summary>
+    public bool Update(Func<ProfileFileEnvelope, bool> edit)
     {
-        // Held across the read-modify-write so another process can't slip a save in between.
         using var _ = AcquireFileLock();
         var envelope = Load();
+        if (!edit(envelope))
+            return false;
+        Save(envelope);
+        return true;
+    }
+
+    public void Upsert(VantageProfile profile) => Update(envelope =>
+    {
         var idx = envelope.Profiles.FindIndex(p => p.Id == profile.Id);
         profile.UpdatedAt = DateTimeOffset.Now;
         if (idx >= 0)
             envelope.Profiles[idx] = profile;
         else
             envelope.Profiles.Add(profile);
-        Save(envelope);
+        return true;
+    });
+
+    /// <summary>
+    /// Saves a newly built profile under its name. If that name is taken, the existing profile
+    /// takes on the new arrangement and stays itself in every other way — see
+    /// <see cref="Rearrange"/>. Returns what was saved, and whether it replaced something.
+    /// </summary>
+    public (VantageProfile Saved, bool Replaced) SaveByName(VantageProfile built)
+    {
+        var saved = built;
+        var replaced = false;
+        Update(envelope =>
+        {
+            var idx = envelope.Profiles.FindIndex(p => string.Equals(p.Name, built.Name, StringComparison.OrdinalIgnoreCase));
+            replaced = idx >= 0;
+            if (replaced)
+                envelope.Profiles[idx] = saved = Rearrange(envelope.Profiles[idx], built) with { Name = built.Name };
+            else
+                envelope.Profiles.Add(saved);
+            return true;
+        });
+        return (saved, replaced);
     }
 
-    public bool Delete(Guid id)
+    /// <summary>
+    /// Gives profile <paramref name="id"/> the arrangement of <paramref name="built"/>, keeping
+    /// everything else about it. False when there is no such profile any more.
+    /// </summary>
+    public bool Overwrite(Guid id, VantageProfile built) => Update(envelope =>
     {
-        using var _ = AcquireFileLock();
-        var envelope = Load();
-        var removed = envelope.Profiles.RemoveAll(p => p.Id == id) > 0;
-        if (removed)
-            Save(envelope);
-        return removed;
+        var idx = envelope.Profiles.FindIndex(p => p.Id == id);
+        if (idx < 0)
+            return false;
+        envelope.Profiles[idx] = Rearrange(envelope.Profiles[idx], built);
+        return true;
+    });
+
+    /// <summary>
+    /// Starts from the existing profile and replaces only the arrangement, so whatever the user
+    /// has attached to it — hotkey, icon, shortcuts, anything added later — carries over without
+    /// each caller having to remember it.
+    /// </summary>
+    private static VantageProfile Rearrange(VantageProfile existing, VantageProfile built) => existing with
+    {
+        Displays = built.Displays,
+        Replay = built.Replay,
+        UpdatedAt = DateTimeOffset.Now,
+    };
+
+    /// <summary>The first "Profile N" no profile is using — for a profile saved without a name.</summary>
+    public string FreeName()
+    {
+        var taken = Load().Profiles.Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var n = taken.Count + 1;
+        while (taken.Contains($"Profile {n}"))
+            n++;
+        return $"Profile {n}";
     }
+
+    public bool Delete(Guid id) => Update(envelope => envelope.Profiles.RemoveAll(p => p.Id == id) > 0);
 
     /// <summary>Builds a profile from a live snapshot.</summary>
     public static VantageProfile FromSnapshot(SystemSnapshot snapshot, string name) => new()

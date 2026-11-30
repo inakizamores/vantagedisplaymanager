@@ -776,10 +776,7 @@ public partial class MainViewModel : ObservableObject
         if (dialog.ShowDialog() != true || dialog.CreatedProfile is not { } created)
             return;
 
-        var existing = _store.Find(created.Name);
-        if (existing is not null)
-            created = created with { Id = existing.Id, CreatedAt = existing.CreatedAt, Hotkey = existing.Hotkey };
-        _store.Upsert(created);
+        _store.SaveByName(created);
         ShowStatus("Preset created", $"'{created.Name}' is ready to apply.", Wpf.Ui.Controls.InfoBarSeverity.Success);
         await RefreshAsync();
     }
@@ -804,22 +801,17 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task SaveProfileAsync()
     {
-        var name = string.IsNullOrWhiteSpace(NewProfileName)
-            ? $"Profile {Profiles.Count + 1}"
-            : NewProfileName.Trim();
-
         try
         {
+            // A blank name must never land on an existing profile: nobody asked to replace it.
+            var name = string.IsNullOrWhiteSpace(NewProfileName) ? _store.FreeName() : NewProfileName.Trim();
+
             IsBusy = true;
             BusyText = "Capturing current configuration…";
             await Task.Run(() =>
             {
                 var snapshot = _displayService.Capture();
-                var existing = _store.Find(name);
-                var profile = ProfileStore.FromSnapshot(snapshot, name);
-                if (existing is not null)
-                    profile = profile with { Id = existing.Id, CreatedAt = existing.CreatedAt };
-                _store.Upsert(profile);
+                _store.SaveByName(ProfileStore.FromSnapshot(snapshot, name));
             });
             NewProfileName = "";
             ShowStatus("Profile saved", $"'{name}' captured from the current setup.", Wpf.Ui.Controls.InfoBarSeverity.Success);
@@ -898,7 +890,7 @@ public partial class MainViewModel : ObservableObject
         var box = new Wpf.Ui.Controls.MessageBox
         {
             Title = "Overwrite profile",
-            Content = $"Replace '{item.Name}' with your current display setup? Its hotkey is kept.",
+            Content = $"Replace '{item.Name}' with your current display setup? Its hotkey and shortcuts are kept.",
             PrimaryButtonText = "Overwrite",
             CloseButtonText = "Cancel",
         };
@@ -909,18 +901,12 @@ public partial class MainViewModel : ObservableObject
         {
             IsBusy = true;
             BusyText = $"Overwriting '{item.Name}' with the current setup…";
-            await Task.Run(() =>
-            {
-                var snapshot = _displayService.Capture();
-                var updated = ProfileStore.FromSnapshot(snapshot, item.Name) with
-                {
-                    Id = item.Profile.Id,
-                    CreatedAt = item.Profile.CreatedAt,
-                    Hotkey = item.Profile.Hotkey,
-                };
-                _store.Upsert(updated);
-            });
-            ShowStatus("Profile overwritten", $"'{item.Name}' now matches your current setup.", Wpf.Ui.Controls.InfoBarSeverity.Success);
+            var found = await Task.Run(() =>
+                _store.Overwrite(item.Id, ProfileStore.FromSnapshot(_displayService.Capture(), item.Name)));
+            if (found)
+                ShowStatus("Profile overwritten", $"'{item.Name}' now matches your current setup.", Wpf.Ui.Controls.InfoBarSeverity.Success);
+            else
+                ShowStatus("Nothing to overwrite", $"'{item.Name}' is no longer in your profile list.", Wpf.Ui.Controls.InfoBarSeverity.Warning);
             await RefreshAsync();
         }
         catch (Exception ex)

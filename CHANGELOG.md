@@ -3,6 +3,21 @@
 All notable changes to Vantage Display Manager are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 
+## [1.1.2] — 2026-11-30
+
+### Fixed
+- **Changes made while Vantage is starting can no longer be undone.** The launch-time shortcut
+  check runs in the background, and wrote back the profile list as it was when the check began.
+  A hotkey set or profile saved in that moment was lost, an archived profile came back, and a
+  profile restored from the archive could disappear altogether. Repairing a shortcut no longer
+  touches the profile file, and forgetting a deleted one edits the current file under its lock.
+- **Replacing a profile keeps its shortcuts, icon and hotkey.** Overwriting one, or saving over
+  an existing name, made Vantage forget the shortcuts it had made for it, so they were no longer
+  repaired after updates or removed along with the profile. Saving over a name, in the app or
+  with `vantagectl capture` and `variant`, dropped the hotkey too.
+- **Saving without a name no longer overwrites a profile.** The automatic "Profile N" could pick
+  a number already in use once another profile had been deleted or archived.
+
 ## [1.1.1] — 2026-11-30
 
 ### Fixed

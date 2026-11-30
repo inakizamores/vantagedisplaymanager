@@ -37,6 +37,10 @@ public static class ShortcutReconciler
     /// Re-points every recorded shortcut at the running executable and forgets the ones that no
     /// longer exist. Cheap when nothing has moved: one string compare per shortcut, and the COM
     /// work only happens for files that are actually stale.
+    ///
+    /// Runs in the background while the window is already usable, so it works from a snapshot
+    /// and never writes that snapshot back: repairs only touch .lnk files, and what it has to
+    /// forget is edited into the store as it is by then.
     /// </summary>
     public static void Reconcile(ProfileStore store)
     {
@@ -45,43 +49,56 @@ public static class ShortcutReconciler
 
         try
         {
-            var envelope = store.Load();
-            var changed = false;
+            var gone = new HashSet<(Guid Profile, string Path)>();
 
-            foreach (var profile in envelope.Profiles)
+            foreach (var profile in store.Load().Profiles)
             {
                 if (profile.ShortcutPaths is not { Count: > 0 } recorded)
                     continue;
 
-                var live = recorded.Where(File.Exists).ToList();
-                if (live.Count != recorded.Count)
+                foreach (var path in recorded)
                 {
-                    // The user deleted it from Explorer — stop claiming the profile has one.
-                    profile.ShortcutPaths = live.Count > 0 ? live : null;
-                    changed = true;
-                }
+                    if (!File.Exists(path))
+                    {
+                        // The user deleted it from Explorer — stop claiming the profile has one.
+                        gone.Add((profile.Id, path));
+                        continue;
+                    }
 
-                foreach (var path in live)
-                {
                     // allowRender: false — this runs on a background pool thread, where WPF
                     // rendering is off limits. An icon already on disk is still found.
                     if (!NeedsRepair(path, exe, () => ResolveIcon(profile, allowRender: false), out var icon))
                         continue;
 
-                    if (ShortcutService.Repair(path, ArgumentsFor(profile), DescriptionFor(profile), icon))
-                    {
-                        changed = true;
-                    }
+                    ShortcutService.Repair(path, ArgumentsFor(profile), DescriptionFor(profile), icon);
                 }
             }
 
-            if (changed)
-                store.Save(envelope);
+            if (gone.Count > 0)
+                store.Update(envelope => Forget(envelope, gone));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             // Never let shortcut housekeeping stop the app from starting.
         }
+    }
+
+    /// <summary>Drops the given shortcuts from their profiles, unless one has reappeared since it was looked for.</summary>
+    private static bool Forget(ProfileFileEnvelope envelope, HashSet<(Guid Profile, string Path)> gone)
+    {
+        var changed = false;
+        foreach (var profile in envelope.Profiles)
+        {
+            if (profile.ShortcutPaths is not { } recorded)
+                continue;
+            if (recorded.RemoveAll(path => gone.Contains((profile.Id, path)) && !File.Exists(path)) == 0)
+                continue;
+
+            if (recorded.Count == 0)
+                profile.ShortcutPaths = null;
+            changed = true;
+        }
+        return changed;
     }
 
     /// <summary>
