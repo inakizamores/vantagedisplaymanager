@@ -3,6 +3,17 @@
 All notable changes to Vantage Display Manager are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 
+## [1.1.0] — 2026-11-30
+
+### Added
+- **Archive folders for setups you aren't using.** Move one profile or all of them into a named
+  folder and they leave the profile list, the tray menu, and the hotkey table, with their
+  shortcuts taken down. Restoring a folder brings everything back, shortcuts and hotkeys
+  included, without taking anything from a profile that is active. Each folder is a real one
+  under `Documents\Vantage Display Manager\Archive`, with one JSON file per profile. Also in
+  the CLI as `vantagectl archive`, `archived`, and `restore`; the CLI leaves shortcut
+  files where they are.
+
 ## [1.0.3] — 2026-09-17
 
 ### Changed

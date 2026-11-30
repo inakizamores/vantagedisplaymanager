@@ -53,6 +53,7 @@ as a thing you can return to.
 | ✅ **Verified switching, automatic recovery** | Every change is validated first, applied, then read back from Windows and confirmed. Hard failures restore your previous setup automatically — no confirmations, no countdowns, no black-screen strandings |
 | 🎛️ **Preset editor** | Build "Ultra Wide", "Cinema", "Racing HDR" variants from dropdowns validated against your driver's real mode list — no round-trip through Windows Settings |
 | 🧭 **Layout editor** | Drag displays to rearrange them, Windows Settings style, with edge snapping — applied through the verified engine |
+| 🗂️ **Archive folders** | Changing desks for a while? Move a whole setup's profiles into a named folder and restore them — hotkeys and shortcuts included — when it comes back |
 | ⌨️ **Global hotkeys** | Assign a key combo to any profile; works system-wide even when Vantage runs tray-only |
 | 📌 **Start menu shortcuts** | Turn any preset into a Start menu (or desktop) shortcut carrying its own monitor-layout icon — or one you pick. Opening it switches displays without opening the app: the launched process lives about 35 ms, because the fast paths run before WPF is ever loaded |
 | 🎨 **HDR + color depth done right** | Windows 11 24H2 HDR API with legacy fallback, and output bpc pinned per profile via the GPU's own API (10 bpc for HDR, strictly 8 bpc for SDR) — no more washed-out colors from depth stuck between modes |
@@ -183,13 +184,18 @@ vantagectl apply <name>          Apply a profile (validated + verified + auto-re
 vantagectl active                Which profile matches right now?
 vantagectl profiles              List profiles with active/available status
 vantagectl delete <name>         Delete a profile
+vantagectl archive <name> --to <folder>
+                                 Move a profile (or --all) into an archive folder
+vantagectl archived              Archive folders and what is in them
+vantagectl restore <folder>[/<name>]
+                                 Bring back a whole folder, or one profile
 vantagectl hdr on|off [n]        Toggle HDR on all capable displays, or one
 vantagectl modes [n]             Supported resolutions/refresh rates per display
 vantagectl variant …             Create a preset variant of the current setup
 vantagectl snapshot              Full state dump (diagnostics / test fixtures)
 ```
 
-Add `--json` to `list`, `profiles`, or `active` for machine-readable output.
+Add `--json` to `list`, `profiles`, `active`, or `archived` for machine-readable output.
 
 `Vantage.exe` itself takes three switches (plus `--help`), the ones shortcuts and the
 sign-in entry use:
@@ -299,7 +305,7 @@ rollback (0.1.x), preset editor + hotkeys + layout editor + layout thumbnails + 
 (0.2.x), per-profile GPU color depth + profile overwrite (0.3.x), rebrand + generated asset
 pipeline (0.4.x), Start menu preset shortcuts + in-app updates + the no-sleep apply engine
 (0.6.x), crash logging + tray failure notifications + live theme switching + first-run and
-settings polish (1.0).
+settings polish (1.0), archive folders (1.1).
 
 ## Credits
 

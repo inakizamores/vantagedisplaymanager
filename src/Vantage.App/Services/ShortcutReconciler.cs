@@ -161,6 +161,32 @@ public static class ShortcutReconciler
     }
 
     /// <summary>
+    /// Puts one profile's recorded shortcuts back — for a profile returning from the archive,
+    /// which took the .lnk files away but kept their paths. Call on the UI thread: a lost icon
+    /// is re-rendered.
+    /// </summary>
+    public static void RecreateFor(VantageProfile profile)
+    {
+        if (profile.ShortcutPaths is not { Count: > 0 } paths)
+            return;
+
+        var icon = ResolveIcon(profile, allowRender: true);
+        foreach (var path in paths)
+        {
+            try
+            {
+                ShortcutService.CreateAt(path, ArgumentsFor(profile), DescriptionFor(profile), icon);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                or InvalidOperationException or System.Runtime.InteropServices.COMException)
+            {
+                // The profile itself is back; "Repair preset shortcuts" can retry this part.
+                AppLog.Error(nameof(ShortcutReconciler), ex, $"Could not recreate shortcut '{path}'");
+            }
+        }
+    }
+
+    /// <summary>
     /// Removes every preset shortcut. Used from the before-uninstall hook. The paths stay
     /// recorded in the profile store on purpose: the store lives in Documents and survives
     /// the uninstall, so a later install — including the uninstall-then-install a full

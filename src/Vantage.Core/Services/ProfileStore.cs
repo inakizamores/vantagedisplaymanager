@@ -17,7 +17,7 @@ public sealed class ProfileStore
 {
     public const int CurrentSchemaVersion = 1;
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -208,7 +208,7 @@ public sealed class ProfileStore
     /// is never half-written. A timeout proceeds without the lock rather than hanging the
     /// UI — the worst case is last-writer-wins, never corruption.
     /// </summary>
-    private FileLockScope AcquireFileLock()
+    internal FileLockScope AcquireFileLock()
     {
         var acquired = false;
         try
@@ -224,7 +224,7 @@ public sealed class ProfileStore
         return new FileLockScope(acquired ? _fileMutex : null);
     }
 
-    private readonly struct FileLockScope(Mutex? held) : IDisposable
+    internal readonly struct FileLockScope(Mutex? held) : IDisposable
     {
         public void Dispose() => held?.ReleaseMutex();
     }
