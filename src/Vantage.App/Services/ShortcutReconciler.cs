@@ -63,16 +63,12 @@ public static class ShortcutReconciler
 
                 foreach (var path in live)
                 {
-                    if (!NeedsRepair(path, exe, out var iconDead))
-                        continue;
-
                     // allowRender: false — this runs on a background pool thread, where WPF
                     // rendering is off limits. An icon already on disk is still found.
-                    if (ShortcutService.Repair(
-                            path,
-                            ArgumentsFor(profile),
-                            DescriptionFor(profile),
-                            iconDead ? ResolveIcon(profile, allowRender: false) : null))
+                    if (!NeedsRepair(path, exe, () => ResolveIcon(profile, allowRender: false), out var icon))
+                        continue;
+
+                    if (ShortcutService.Repair(path, ArgumentsFor(profile), DescriptionFor(profile), icon))
                     {
                         changed = true;
                     }
@@ -128,16 +124,10 @@ public static class ShortcutReconciler
                             ShortcutService.CreateAt(path, ArgumentsFor(profile), DescriptionFor(profile), Icon());
                             recreated++;
                         }
-                        else if (NeedsRepair(path, exe, out var iconDead))
+                        else if (NeedsRepair(path, exe, Icon, out var replacement))
                         {
-                            if (ShortcutService.Repair(
-                                    path,
-                                    ArgumentsFor(profile),
-                                    DescriptionFor(profile),
-                                    iconDead ? Icon() : null))
-                            {
+                            if (ShortcutService.Repair(path, ArgumentsFor(profile), DescriptionFor(profile), replacement))
                                 repaired++;
-                            }
                         }
                         else
                         {
@@ -210,15 +200,33 @@ public static class ShortcutReconciler
 
     private static string DescriptionFor(VantageProfile profile) => $"Switch displays to the '{profile.Name}' preset";
 
-    /// <summary>True when the shortcut points at a different exe, or its icon file is gone.</summary>
-    private static bool NeedsRepair(string path, string exe, out bool iconDead)
+    /// <summary>
+    /// True when the shortcut points at a different exe, its icon file is gone, or its icon was
+    /// reset to the app's own. <paramref name="icon"/> is the icon to put on it, or null to
+    /// leave the one it has.
+    ///
+    /// The reset is Velopack's doing: after an update it rewrites every shortcut targeting the
+    /// app, and takes the icon with it. It does that <i>after</i> our after-update hook has
+    /// returned, so the hook's <see cref="Restore"/> cannot undo it — the launch that follows
+    /// can, which is why <see cref="Reconcile"/> has to recognize it. Any other icon is left
+    /// alone: someone may have picked it in Explorer.
+    /// </summary>
+    private static bool NeedsRepair(string path, string exe, Func<string?> expectedIcon, out string? icon)
     {
-        var icon = ShortcutService.IconOf(path);
-        iconDead = icon is null || !File.Exists(Environment.ExpandEnvironmentVariables(icon));
+        var target = ShortcutService.TargetOf(path);
+        var current = ShortcutService.IconOf(path) is { } raw ? Environment.ExpandEnvironmentVariables(raw) : null;
 
-        return iconDead
-            || !string.Equals(ShortcutService.TargetOf(path), exe, StringComparison.OrdinalIgnoreCase);
+        var dead = current is null || !File.Exists(current);
+        var reset = !dead && (SamePath(current, exe) || SamePath(current, target));
+
+        icon = dead || reset ? expectedIcon() : null;
+        if (reset && SamePath(icon, current))
+            icon = null;   // The app's own icon is the one this profile asked for.
+
+        return dead || icon is not null || !SamePath(target, exe);
     }
+
+    private static bool SamePath(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The icon a recreated shortcut should wear, best effort. Prefers what already exists on

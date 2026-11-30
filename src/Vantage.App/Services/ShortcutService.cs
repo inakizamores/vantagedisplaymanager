@@ -152,8 +152,8 @@ public static class ShortcutService
     /// Re-points an existing shortcut at the executable running now, in place. Everything else
     /// about the file — its name, its icon, and any Start pin the user made against it — is
     /// left alone, which is the whole reason this exists instead of delete-then-recreate.
-    /// The icon is only touched when the file it references no longer exists, and then
-    /// becomes <paramref name="iconPath"/> (or the exe's own icon when that is null).
+    /// The icon becomes <paramref name="iconPath"/>; when that is null it is kept, unless the
+    /// file it references no longer exists, in which case it falls back to the exe's own.
     /// </summary>
     public static bool Repair(string path, string arguments, string description, string? iconPath = null)
     {
@@ -175,8 +175,10 @@ public static class ShortcutService
             // environment variables, so expand before checking.
             var icon = new StringBuilder(1024);
             link.GetIconLocation(icon, icon.Capacity, out _);
-            if (icon.Length == 0 || !File.Exists(Environment.ExpandEnvironmentVariables(icon.ToString())))
-                link.SetIconLocation(iconPath is { Length: > 0 } ? iconPath : exe, 0);
+            if (iconPath is { Length: > 0 })
+                link.SetIconLocation(iconPath, 0);
+            else if (icon.Length == 0 || !File.Exists(Environment.ExpandEnvironmentVariables(icon.ToString())))
+                link.SetIconLocation(exe, 0);
 
             file.Save(null!, fRemember: true);   // null = save back over the file it came from
             return true;
