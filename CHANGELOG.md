@@ -3,6 +3,15 @@
 All notable changes to Vantage Display Manager are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 
+## [1.1.1] — 2026-11-30
+
+### Fixed
+- **Updates no longer leave preset shortcuts with the generic Vantage icon.** The updater
+  rewrites every shortcut that points at the app, icon included, and the launch-time check only
+  looked for icons whose file was missing. It now recognizes an icon reset to the app's own and
+  puts the preset's back, including on shortcuts an earlier update already reset. An icon you
+  picked yourself in Explorer is left alone.
+
 ## [1.1.0] — 2026-11-30
 
 ### Added
