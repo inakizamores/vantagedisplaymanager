@@ -3,6 +3,22 @@
 All notable changes to Vantage Display Manager are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 
+## [1.1.3] — 2026-11-30
+
+### Fixed
+- **SDR is no longer sent labelled as BT.2020 after using HDR (NVIDIA).** Changing color depth
+  wrote back every color setting the driver reported, including the BT.2020 colorimetry that only
+  belongs to HDR. The driver kept it, so after switching from an HDR profile to an SDR one a
+  monitor could be told that ordinary SDR was BT.2020 and show its colors wrong. The driver now
+  picks the colorimetry for the mode, and applying an SDR profile clears one already left behind.
+- **A failed HDR switch no longer leaves SDR looking gray (NVIDIA).** The profile's 10-bit depth
+  was applied even when HDR had not turned on, and on NVIDIA a 10-bit SDR output switches on
+  Windows' automatic color management. Depth is now applied only once HDR is in the state the
+  profile asks for.
+- **Applying is refused while the screen is locked or a screen saver is running.** Windows rejects
+  display changes then, but the GPU driver doesn't, so an apply went through halfway. It now says
+  why and changes nothing.
+
 ## [1.1.2] — 2026-11-30
 
 ### Fixed

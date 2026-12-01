@@ -21,9 +21,12 @@ public static class NvApi
     private const byte ColorCmdSet = 2;
     private const uint SelectionPolicyUser = 0;
 
+    /// <summary>NV_COLOR_COLORIMETRY_AUTO: the driver derives it from the mode — RGB in SDR, BT.2020 in HDR.</summary>
+    internal const byte ColorimetryAuto = 0xFF;
+
     /// <summary>NV_COLOR_DATA_V5 — 24 bytes. Field order per nvapi.h: format, colorimetry, dynamic range, depth, policy, desktop depth.</summary>
     [StructLayout(LayoutKind.Explicit, Size = 24)]
-    private struct NV_COLOR_DATA_V5
+    internal struct NV_COLOR_DATA_V5
     {
         [FieldOffset(0)] public uint Version;
         [FieldOffset(4)] public ushort Size;
@@ -105,7 +108,7 @@ public static class NvApi
     }
 
     /// <summary>
-    /// Sets the output color depth (get-modify-set so format/colorimetry are preserved).
+    /// Sets the output color depth (get-modify-set so the user's format and range are preserved).
     /// The caller must verify with <see cref="GetOutputBpc"/> — the driver may refuse
     /// combinations the display can't do at the current mode.
     /// </summary>
@@ -121,11 +124,36 @@ public static class NvApi
         if (_colorControl(displayId, ref data) != 0)
             return false;
 
-        data.Cmd = ColorCmdSet;
-        data.Depth = depth;
-        data.SelectionPolicy = SelectionPolicyUser;
+        data = WithDepth(data, depth);
         return _colorControl(displayId, ref data) == 0;
     }
+
+    /// <summary>
+    /// The write for a depth change. Everything the user chose is kept, but never the colorimetry
+    /// that was read: that belongs to the mode, and writing it back pins it. The BT.2020 read in
+    /// HDR would outlive HDR, and SDR would then be sent labelled as BT.2020.
+    /// </summary>
+    internal static NV_COLOR_DATA_V5 WithDepth(NV_COLOR_DATA_V5 current, uint depth)
+    {
+        current.Cmd = ColorCmdSet;
+        current.Depth = depth;
+        current.SelectionPolicy = SelectionPolicyUser;
+        current.Colorimetry = ColorimetryAuto;
+        return current;
+    }
+
+    /// <summary>True when the output is currently labelled as a BT.2020 signal.</summary>
+    public static bool IsBt2020(uint displayId)
+    {
+        if (!IsAvailable)
+            return false;
+        _colorControl ??= GetDelegate<DispColorControlDelegate>(IdDispColorControl);
+        var data = NV_COLOR_DATA_V5.Create(ColorCmdGet);
+        return _colorControl is not null && _colorControl(displayId, ref data) == 0 && IsBt2020Colorimetry(data.Colorimetry);
+    }
+
+    /// <summary>BT2020RGB, BT2020YCC and BT2020cYCC.</summary>
+    internal static bool IsBt2020Colorimetry(byte colorimetry) => colorimetry is 8 or 9 or 10;
 
     private static int? DepthToBpc(uint depth) => depth switch
     {
