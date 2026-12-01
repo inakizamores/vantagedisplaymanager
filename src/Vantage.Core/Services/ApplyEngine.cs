@@ -79,6 +79,14 @@ public sealed class ApplyEngine(DisplayService displayService)
             progress?.Report(new ApplyProgress(step, message));
         }
 
+        // Refuse before touching anything. A rollback goes ahead regardless: the screen may have
+        // been locked halfway through, and trying beats leaving the setup half changed.
+        if (allowRollback && !DesktopState.AcceptsDisplayChanges)
+        {
+            return Fail(log, "Windows isn't accepting display changes while the screen is locked, a screen saver " +
+                             "is running or a permission prompt is open. Nothing was changed — try again after that.");
+        }
+
         VantageProfile? rollback = null;
         try
         {
@@ -95,6 +103,11 @@ public sealed class ApplyEngine(DisplayService displayService)
                 .ToList();
             if (missing.Count > 0)
                 return Fail(log, $"Displays required by this profile are not connected: {string.Join(", ", missing)}");
+
+            // Looked at now, before anything moves: for a few hundred milliseconds around a mode
+            // change the driver reports plain RGB no matter what it has stored.
+            var mislabelled = current.Displays.Where(IsSdrLabelledBt2020).Select(d => d.Identity.StableId)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             // 2. Skip the CCD replay entirely when the same set of displays is already active —
             //    mode/position differences are reconciled per-display below with a single
@@ -164,7 +177,19 @@ public sealed class ApplyEngine(DisplayService displayService)
 
                 await ApplyDpiAsync(wanted, live, luid, Report, ct).ConfigureAwait(false);
                 await ApplyHdrAsync(wanted, live, luid, Report, ct).ConfigureAwait(false);
-                await ApplyColorDepthAsync(wanted, live, Report, ct).ConfigureAwait(false);
+                // Leaving HDR rewrites too: what an older version pinned there only shows once it is off.
+                // Never for a display that ends up in HDR: an unneeded color write there makes the
+                // driver drop its output to SDR while Windows still believes it is sending HDR.
+                var rewriteColor = wanted.HdrEnabled != true
+                    && (mislabelled.Contains(wanted.Identity.StableId)
+                        || (live.Hdr.Enabled && wanted.HdrEnabled == false));
+                var hdrNow = live.Hdr.Supported && wanted.HdrEnabled is not null
+                    ? VerifyHdr(luid, live.Address.TargetId, expected: true)
+                    : live.Hdr.Enabled;
+                if (DepthBelongsToMode(wanted.HdrEnabled, live.Hdr.Supported, hdrNow))
+                    await ApplyColorDepthAsync(wanted, live, rewriteColor, Report, ct).ConfigureAwait(false);
+                else
+                    Report(ApplyStepKind.ApplyColorDepth, $"{live.Identity.FriendlyName}: HDR did not change, so its color depth was left alone");
                 ApplySdrWhiteLevel(wanted, live, luid, Report);
             }
 
@@ -498,7 +523,7 @@ public sealed class ApplyEngine(DisplayService displayService)
     /// and this pins it to the profile's intent (10 for HDR, 8 for SDR presets).
     /// </summary>
     private static async Task ApplyColorDepthAsync(
-        ProfileDisplay wanted, DisplayState live,
+        ProfileDisplay wanted, DisplayState live, bool rewrite,
         Action<ApplyStepKind, string> report, CancellationToken ct)
     {
         if (wanted.ColorDepthBpc is not { } bpc)
@@ -507,7 +532,7 @@ public sealed class ApplyEngine(DisplayService displayService)
             return;
         if (!Vantage.Interop.Nvidia.NvApi.TryGetDisplayId(gdiName, out var displayId))
             return; // non-NVIDIA output — nothing to do on this GPU
-        if (Vantage.Interop.Nvidia.NvApi.GetOutputBpc(displayId) == bpc)
+        if (!rewrite && Vantage.Interop.Nvidia.NvApi.GetOutputBpc(displayId) == bpc)
             return;
 
         for (var attempt = 1; attempt <= SetterRetries; attempt++)
@@ -527,6 +552,26 @@ public sealed class ApplyEngine(DisplayService displayService)
         }
         report(ApplyStepKind.ApplyColorDepth, $"{live.Identity.FriendlyName}: could not verify {bpc} bpc (display/link may not support it at this mode)");
     }
+
+    /// <summary>
+    /// A profile's color depth goes with its HDR state, so it is only applied once that state has
+    /// really been reached. On NVIDIA, raising an SDR output to 10 bpc also switches on Windows'
+    /// automatic color management, which is how a failed HDR switch used to leave SDR looking gray.
+    /// </summary>
+    internal static bool DepthBelongsToMode(bool? wantedHdr, bool hdrSupported, bool hdrNow) =>
+        wantedHdr is not { } wanted || !hdrSupported || wanted == hdrNow;
+
+    /// <summary>
+    /// True for an SDR output the driver is labelling as BT.2020, which versions before 1.1.3 could
+    /// leave behind after HDR. Its depth is already right, so nothing else would ever rewrite it.
+    /// Wide-color SDR is left alone: there the label may be the driver's own choice.
+    /// </summary>
+    private static bool IsSdrLabelledBt2020(DisplayState live) =>
+        !live.Hdr.Enabled
+        && live.Hdr.ActiveColorMode is null or nameof(DISPLAYCONFIG_ADVANCED_COLOR_MODE.Sdr)
+        && live.GdiDeviceName is { Length: > 0 } gdiName
+        && Vantage.Interop.Nvidia.NvApi.TryGetDisplayId(gdiName, out var displayId)
+        && Vantage.Interop.Nvidia.NvApi.IsBt2020(displayId);
 
     private static bool VerifyHdr(LUID luid, uint targetId, bool expected)
     {
