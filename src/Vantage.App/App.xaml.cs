@@ -175,7 +175,7 @@ public partial class App : Application
         for (var i = second - 1; i > first; i--)
             menu.Items.RemoveAt(i);
 
-        RefreshTrayBrightness(menu);
+        TrayBrightnessMenu.Refresh(menu, ViewModel);
 
         var insertAt = first + 1;
         var profiles = ViewModel.Profiles.ToList();
@@ -206,99 +206,6 @@ public partial class App : Application
             item.Click += async (_, _) => await ViewModel.ApplyProfileCommand.ExecuteAsync(captured);
             menu.Items.Insert(insertAt++, item);
         }
-    }
-
-    private const string BrightnessTag = "brightness";
-
-    /// <summary>
-    /// A brightness slider per display, below the profiles (issue #18). Built from bindings, so
-    /// values and availability update while the menu is open; rebuilt only when the set of
-    /// displays changes, which keeps a drag in progress from being torn down.
-    /// </summary>
-    private void RefreshTrayBrightness(System.Windows.Controls.ContextMenu menu)
-    {
-        var displays = ViewModel.Displays.Where(d => !d.IsAudioOnly).ToList();
-        var existing = menu.Items.OfType<System.Windows.FrameworkElement>()
-            .Where(i => Equals(i.Tag, BrightnessTag)).ToList();
-        var shown = existing.OfType<System.Windows.Controls.MenuItem>()
-            .Select(i => i.DataContext).OfType<ViewModels.DisplayItemViewModel>().ToList();
-        if (shown.SequenceEqual(displays))
-            return;
-
-        foreach (var item in existing)
-            menu.Items.Remove(item);
-
-        var separators = menu.Items.OfType<System.Windows.Controls.Separator>().ToList();
-        var insertAt = menu.Items.IndexOf(separators[^1]) + 1;
-        var sectionVisible = new System.Windows.Data.Binding(nameof(ViewModel.HasBrightnessControls))
-        {
-            Source = ViewModel,
-            Converter = new System.Windows.Controls.BooleanToVisibilityConverter(),
-        };
-
-        var title = new System.Windows.Controls.MenuItem { Header = "Brightness", IsEnabled = false, Tag = BrightnessTag };
-        title.SetBinding(UIElement.VisibilityProperty, sectionVisible);
-        menu.Items.Insert(insertAt++, title);
-
-        foreach (var display in displays)
-        {
-            var name = new System.Windows.Controls.TextBlock
-            {
-                Width = 150,
-                VerticalAlignment = VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-            };
-            name.SetBinding(System.Windows.Controls.TextBlock.TextProperty, nameof(display.Name));
-
-            var slider = new System.Windows.Controls.Slider
-            {
-                Width = 150,
-                Minimum = 0,
-                Maximum = 100,
-                SmallChange = 1,
-                LargeChange = 10,
-                IsSnapToTickEnabled = true,
-                TickFrequency = 1,
-                Margin = new Thickness(8, 0, 8, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            System.Windows.Automation.AutomationProperties.SetName(slider, $"Brightness of {display.Name}");
-            slider.SetBinding(System.Windows.Controls.Primitives.RangeBase.ValueProperty,
-                new System.Windows.Data.Binding(nameof(display.Brightness)) { Mode = System.Windows.Data.BindingMode.TwoWay });
-            slider.PreviewMouseWheel += BrightnessWheel.Handle;
-
-            var percent = new System.Windows.Controls.TextBlock
-            {
-                Width = 36,
-                TextAlignment = TextAlignment.Right,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            percent.SetBinding(System.Windows.Controls.TextBlock.TextProperty,
-                new System.Windows.Data.Binding(nameof(display.Brightness)) { StringFormat = "{0}%" });
-
-            var row = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
-            row.Children.Add(name);
-            row.Children.Add(slider);
-            row.Children.Add(percent);
-
-            var item = new System.Windows.Controls.MenuItem
-            {
-                Header = row,
-                DataContext = display,
-                StaysOpenOnClick = true,
-                Tag = BrightnessTag,
-            };
-            item.SetBinding(UIElement.VisibilityProperty, new System.Windows.Data.Binding(nameof(display.BrightnessAvailable))
-            {
-                Converter = new System.Windows.Controls.BooleanToVisibilityConverter(),
-            });
-            item.SetBinding(FrameworkElement.ToolTipProperty, nameof(display.BrightnessTooltip));
-            menu.Items.Insert(insertAt++, item);
-        }
-
-        var end = new System.Windows.Controls.Separator { Tag = BrightnessTag };
-        end.SetBinding(UIElement.VisibilityProperty, sectionVisible);
-        menu.Items.Insert(insertAt, end);
     }
 
     public void ShowMainWindow()

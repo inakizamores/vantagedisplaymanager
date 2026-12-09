@@ -41,10 +41,13 @@ public partial class MonitorSettingsWindow : Window
         for (var i = 0; i < profile.Displays.Count; i++)
         {
             var pd = profile.Displays[i];
+            // Profiles saved before 1.2 still list an AV receiver kept on for audio: no settings for it.
+            if (live[i] is { AudioOnly: true } && AudioOnlyDisplays.KeepConnected)
+                continue;
             var role = pd.Enabled
                 ? "On in this profile — set once it's on"
                 : "Switched off by this profile — set before it leaves the desktop";
-            AddRow(pd.Identity, live[i] is { AudioOnly: false } l ? l : null, role, saved);
+            AddRow(pd.Identity, live[i], role, saved);
         }
         foreach (var d in screens.Where(d => !_rows.Any(r => r.Live is { } l && l.Identity.StableId == d.Identity.StableId)
                                              && !_rows.Any(r => Same(r.Identity, d.Identity))))

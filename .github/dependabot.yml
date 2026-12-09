@@ -8,6 +8,14 @@ updates:
       nuget-all:
         patterns: ["*"]
     labels: [dependencies]
+    ignore:
+      # The Velopack library must stay in step with the vpk tool release.yml pins: every
+      # shipped copy reads the update feed vpk writes. Move both together, by hand.
+      - dependency-name: Velopack
+      # 2.4.x only resolves for .NET Framework here (NU1701, a build error under
+      # -warnaserror). Revisit when a release targets net8.0-windows again.
+      - dependency-name: H.NotifyIcon.Wpf
+        versions: [">= 2.4.0"]
 
   - package-ecosystem: github-actions
     directory: "/"

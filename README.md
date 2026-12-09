@@ -22,7 +22,7 @@ Every switch is verified, and reverts itself if it fails.
 
 <br />
 
-<img src="docs/assets/screenshot-main.png" width="760" alt="The Vantage main window, showing saved display profiles as cards" />
+<img src="docs/assets/screenshot-main.png" width="760" alt="The Vantage main window: displays with brightness sliders, and saved display profiles as cards" />
 
 **[⬇ Download](https://github.com/inakizamores/vantagedisplaymanager/releases)** ·
 [Quick start](#quick-start) ·
@@ -53,6 +53,9 @@ as a thing you can return to.
 | ✅ **Verified switching, automatic recovery** | Every change is validated first, applied, then read back from Windows and confirmed. Hard failures restore your previous setup automatically — no confirmations, no countdowns, no black-screen strandings |
 | 🎛️ **Preset editor** | Build "Ultra Wide", "Cinema", "Racing HDR" variants from dropdowns validated against your driver's real mode list — no round-trip through Windows Settings |
 | 🧭 **Layout editor** | Drag displays to rearrange them, Windows Settings style, with edge snapping — applied through the verified engine |
+| 🔆 **Brightness, one right-click away** | A brightness slider for every screen, on its card and in the tray menu: DDC/CI for external monitors, Windows' own control for a laptop panel, and Windows' SDR content brightness while a screen is in HDR, where most monitors ignore DDC/CI. Drag as fast as you like — the monitor only ever gets the newest value |
+| 🔀 **Input switching per profile** | A profile can set each monitor's brightness and switch its input (HDMI, DisplayPort, USB-C) when it's applied — including monitors it switches off, which get their input switched first, so one profile can hand shared monitors to another computer and take the rest back |
+| 🔌 **Switched-off monitors come back** | A monitor that another profile or Win+P switched off is still plugged in, and Vantage knows it: profiles that need it stay available ("Switches on DELL U2720Q") and applying one turns it back on, even after a move to another port. Only a monitor that's unplugged, powered down or showing another input makes a profile unavailable — and the card says which |
 | 🔊 **AV receivers keep their audio** | A receiver used for HDMI audio is a screen to Windows, and switching that screen off takes the sound with it. Vantage recognizes one with nothing plugged into it, keeps it out of every profile and switched on, and parks it at a corner of the desktop the cursor can't reach. A real TV behind the receiver is managed like any monitor; one switch in Settings turns it all off |
 | 🗂️ **Archive folders** | Changing desks for a while? Move a whole setup's profiles into a named folder and restore them — hotkeys and shortcuts included — when it comes back |
 | ⌨️ **Global hotkeys** | Assign a key combo to any profile; works system-wide even when Vantage runs tray-only |
@@ -83,7 +86,9 @@ as a thing you can return to.
 
 **Requirements:** Windows 10 20H2+ (Windows 11 recommended — HDR features use the 24H2 APIs
 when available). x64. No administrator rights needed, ever. Color-depth control currently
-requires an NVIDIA GPU (AMD/Intel planned); everything else works on any GPU.
+requires an NVIDIA GPU (AMD/Intel planned); everything else works on any GPU. Monitor
+brightness and input switching need a monitor with DDC/CI switched on (most have it; some ship
+with it off in their menu).
 
 ## Quick start
 
@@ -96,6 +101,8 @@ requires an NVIDIA GPU (AMD/Intel planned); everything else works on any GPU.
    verified; failures revert automatically.
 5. Setup drifted? The **overwrite** button on any profile card re-syncs it to your current
    setup in one click.
+6. Want a profile to set brightness or switch a monitor's input too? The **Monitor settings**
+   button (sun icon) on its card picks them per monitor — see [Monitor settings](#monitor-settings).
 
 <div align="center">
 <table>
@@ -111,6 +118,40 @@ requires an NVIDIA GPU (AMD/Intel planned); everything else works on any GPU.
 </tr>
 </table>
 </div>
+
+### Monitor settings
+
+<div align="center">
+<table>
+<tr>
+<td align="center" width="50%">
+<img src="docs/assets/screenshot-tray.png" width="330" alt="The tray menu: profiles, then a brightness slider for each screen" />
+<br /><sub><b>Tray</b> — profiles, then a brightness slider per screen</sub>
+</td>
+<td align="center" width="50%">
+<img src="docs/assets/screenshot-monitor-settings.png" width="400" alt="The Monitor settings dialog, with a brightness and an input to switch to for each monitor of a profile" />
+<br /><sub><b>Monitor settings</b> — brightness and input, sent when the profile is applied</sub>
+</td>
+</tr>
+</table>
+</div>
+
+Brightness and input switching talk to the monitor itself over **DDC/CI**, the same channel
+its own buttons use. No drivers, no admin rights. Each profile can carry, per monitor:
+
+- **Brightness** — sent each time the profile is applied (the monitor's own backlight, so a
+  "Night" profile can dim everything at once).
+- **Switch input** — HDMI 1, DisplayPort 2, USB-C… listed from what the monitor reports.
+  Monitors the profile switches off get their input switched *before* they leave the desktop,
+  while Windows can still reach them. That is how one profile hands three monitors to a Mac on
+  the same desk and keeps two for Windows; its twin profile switches them back.
+
+A monitor that doesn't take a setting never fails the profile: you get a warning naming it.
+If a monitor shows no slider, turn **DDC/CI** on in its own on-screen menu, and connect it
+directly rather than through a dock, KVM or adapter, which often block it. A monitor that
+stops answering is left alone so it can't hang Vantage; **Settings → Retry monitor controls**
+asks again. Some monitors, LG UltraGear among them, switch inputs through a vendor command
+Windows can't send; brightness still works on them.
 
 ### Start menu shortcuts
 
@@ -191,12 +232,16 @@ vantagectl archived              Archive folders and what is in them
 vantagectl restore <folder>[/<name>]
                                  Bring back a whole folder, or one profile
 vantagectl hdr on|off [n]        Toggle HDR on all capable displays, or one
+vantagectl brightness [n|all] [0-100]
+                                 Show brightness, or set it (DDC/CI; SDR content level in HDR)
+vantagectl input <n> [input]     Show a monitor's inputs, or switch (hdmi1, dp2, usbc, 0x11…)
 vantagectl modes [n]             Supported resolutions/refresh rates per display
 vantagectl variant …             Create a preset variant of the current setup
 vantagectl snapshot              Full state dump (diagnostics / test fixtures)
 ```
 
-Add `--json` to `list`, `profiles`, `active`, or `archived` for machine-readable output.
+Add `--json` to `list`, `profiles`, `active`, `archived`, or `brightness` for machine-readable
+output. `list` also shows monitors that are connected but switched off, marked `[off]`.
 
 `Vantage.exe` itself takes three switches (plus `--help`), the ones shortcuts and the
 sign-in entry use:
@@ -230,6 +275,16 @@ normalized, versioned profile schema on top:
   DPI/HDR/color-depth/SDR-white with verify-by-re-query → final re-capture and match →
   automatic rollback on hard failure. When the same displays stay active, the topology replay
   is skipped and modes are reconciled in a single staged desktop transition.
+- **Switched-off monitors** — capture also asks Windows for every *available* target that isn't
+  active, so a monitor that is plugged in but off counts as present. Applying replays the saved
+  topology, which switches it on; if it has moved to another connector of the same GPU, the
+  replay is re-targeted to where it is now, and the whole move is dropped rather than guessed
+  when two monitors would claim one connector.
+- **Monitor controls** — DDC/CI through Windows' monitor configuration API (`dxva2`), every
+  call serialized on one worker thread with a per-call time limit. Slider writes coalesce to the
+  newest value, spaced 100 ms apart. A hung monitor is abandoned for the session without
+  stalling the others, and a crash marker skips a monitor that took the app down. HDR screens
+  use the SDR white level; laptop panels use WMI.
 - **Vendor APIs** — a minimal source-only NVAPI binding covers what Windows can't (output
   color depth), loaded only when the NVIDIA driver is present.
 - **Your data** — plain JSON in `Documents\Vantage Display Manager`; survives reinstalls,
@@ -283,15 +338,13 @@ pwsh build/make-branding.ps1
 ## Roadmap
 
 **Next up**
-- 🔆 **Brightness & monitor controls (DDC/CI)** — per-monitor brightness from the app and tray
-  (SDR-white-level slider under HDR), monitor input switching (DP/HDMI), with the
-  crash-sentinel hardening from the research
 - 🎯 **Per-app automation** — "when this game launches: 240 Hz + HDR on; revert when it
   exits" via process events (no launcher catalogs, no polling)
 
 **Then**
 - ⏰ Time & event triggers — sunrise/sunset, dock/undock, resume from sleep
 - 🔊 Audio device switching per profile
+- 🌡️ More monitor controls per profile — contrast, color presets, volume (DDC/CI)
 - 📦 winget package (`winget install vantage`) and code signing (kills the SmartScreen warning)
 
 **Later**
@@ -306,7 +359,8 @@ rollback (0.1.x), preset editor + hotkeys + layout editor + layout thumbnails + 
 (0.2.x), per-profile GPU color depth + profile overwrite (0.3.x), rebrand + generated asset
 pipeline (0.4.x), Start menu preset shortcuts + in-app updates + the no-sleep apply engine
 (0.6.x), crash logging + tray failure notifications + live theme switching + first-run and
-settings polish (1.0), archive folders (1.1).
+settings polish (1.0), archive folders (1.1), AV receivers kept on for audio (1.2),
+brightness sliders + per-profile input switching + switched-off monitors switched back on (1.3).
 
 ## Credits
 
