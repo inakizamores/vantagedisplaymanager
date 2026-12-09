@@ -11,6 +11,7 @@ public partial class App : Application
     private readonly Mutex? _singleInstanceMutex;
     private TaskbarIcon? _trayIcon;
     private Vantage.App.Services.HotkeyService? _hotkeys;
+    private DisplayChangeWatcher? _displayWatcher;
 
     public MainViewModel ViewModel { get; private set; } = null!;
     public MainWindow? MainAppWindow { get; private set; }
@@ -91,6 +92,9 @@ public partial class App : Application
             Dispatcher.InvokeAsync(() => ViewModel.OnHotkeyPressedAsync(profileId)));
         ViewModel.AttachHotkeyService(_hotkeys);
 
+        // Keep profile availability current while only the tray icon exists, too.
+        _displayWatcher = new DisplayChangeWatcher(() => _ = ViewModel.RefreshAsync());
+
         CreateTrayIcon();
 
         // Serve the other end of the shortcut fast path from now on.
@@ -124,7 +128,16 @@ public partial class App : Application
         };
         _trayIcon.TrayLeftMouseUp += (_, _) => ShowMainWindow();
         _trayIcon.ContextMenu = BuildTrayMenu();
-        _trayIcon.ContextMenu.Opened += (_, _) => RefreshTrayProfiles();
+        _trayIcon.ContextMenu.Opened += async (_, _) =>
+        {
+            RefreshTrayProfiles();
+            // Then look again: a monitor may have been switched on or plugged in without any
+            // message reaching us (a KVM or an input switch can do that), and the menu should
+            // offer what can be applied right now.
+            await ViewModel.RefreshAsync();
+            if (_trayIcon?.ContextMenu is { IsOpen: true })
+                RefreshTrayProfiles();
+        };
         _trayIcon.ForceCreate();
     }
 
@@ -176,7 +189,12 @@ public partial class App : Application
                 Header = profile.Name,
                 IsChecked = profile.IsActive,
                 IsEnabled = profile.IsPossible,
+                ToolTip = profile.AvailabilityTooltip is { Length: > 0 } tip ? tip : null,
             };
+            if (!profile.IsPossible)
+                item.InputGestureText = "not connected";
+            else if (profile.SwitchesOnText is { Length: > 0 } on)
+                item.InputGestureText = on;
             var captured = profile;
             item.Click += async (_, _) => await ViewModel.ApplyProfileCommand.ExecuteAsync(captured);
             menu.Items.Insert(insertAt++, item);
@@ -250,6 +268,7 @@ public partial class App : Application
         // SystemEvents holds handlers in a static list; an unsubscribed exit is a clean exit.
         Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         _hotkeys?.Dispose();
+        _displayWatcher?.Dispose();
         _trayIcon?.Dispose();
         _singleInstanceMutex?.ReleaseMutex();
         _singleInstanceMutex?.Dispose();

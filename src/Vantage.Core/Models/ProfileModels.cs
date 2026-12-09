@@ -49,16 +49,32 @@ public enum DisplayMatchKind
     Match,
     MatchWithTolerance,
     Mismatch,
+    /// <summary>Not seen at all: unplugged, powered off at its button, or showing another input and dropped off the cable.</summary>
     DisplayMissing,
+    /// <summary>Plugged in and seen by Windows, but switched off. Applying the profile switches it on.</summary>
+    DisplayOff,
 }
 
 public sealed record FieldDiff(string Field, string Expected, string Actual);
+
+/// <summary>A connector this session: adapter LUID + CCD target id. Session-scoped, never persisted.</summary>
+public sealed record TargetLocation(ulong AdapterLuid, uint TargetId);
 
 public sealed record DisplayMatchResult
 {
     public required MonitorIdentity ProfileIdentity { get; init; }
     public required DisplayMatchKind Kind { get; init; }
     public List<FieldDiff> Diffs { get; init; } = [];
+
+    /// <summary>
+    /// Stable id of the live monitor this entry was paired with (active or switched off), or null.
+    /// Usually equal to <see cref="ProfileIdentity"/>'s, but not always: identical panels saved
+    /// before their ids were told apart pair up by connector or by position instead.
+    /// </summary>
+    public string? LiveStableId { get; init; }
+
+    /// <summary>Where that monitor is plugged in this session (adapter LUID, CCD target id), or null.</summary>
+    public TargetLocation? LiveTarget { get; init; }
 }
 
 /// <summary>Scored, per-field result of comparing a profile against live state — never a bare bool (BLUEPRINT P1).</summary>
@@ -74,6 +90,17 @@ public sealed record ProfileMatchResult
         UnexpectedActiveDisplays.Count == 0 &&
         Displays.All(d => d.Kind is DisplayMatchKind.Match or DisplayMatchKind.MatchWithTolerance);
 
-    /// <summary>Every display the profile needs is currently connected (though maybe not in the right mode).</summary>
+    /// <summary>
+    /// Every display the profile needs is currently connected (though maybe not in the right
+    /// mode, and maybe switched off — applying switches those on).
+    /// </summary>
     public bool IsPossible => Displays.All(d => d.Kind != DisplayMatchKind.DisplayMissing);
+
+    /// <summary>Displays the profile needs that are connected but switched off right now.</summary>
+    public IEnumerable<MonitorIdentity> SwitchedOff =>
+        Displays.Where(d => d.Kind == DisplayMatchKind.DisplayOff).Select(d => d.ProfileIdentity);
+
+    /// <summary>Displays the profile needs that Windows can't see at all right now.</summary>
+    public IEnumerable<MonitorIdentity> Missing =>
+        Displays.Where(d => d.Kind == DisplayMatchKind.DisplayMissing).Select(d => d.ProfileIdentity);
 }

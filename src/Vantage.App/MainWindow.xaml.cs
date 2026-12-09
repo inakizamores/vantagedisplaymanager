@@ -9,8 +9,6 @@ namespace Vantage.App;
 
 public partial class MainWindow : Window
 {
-    private const int WM_DISPLAYCHANGE = 0x007E;
-
     private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
     private const int DWMWA_SYSTEMBACKDROP_TYPE = 38;
     private const int DWMSBT_MAINWINDOW = 2; // Mica
@@ -18,24 +16,10 @@ public partial class MainWindow : Window
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
-    private readonly DispatcherTimer _displayChangeDebounce;
-
     public MainWindow()
     {
+        // Display changes are picked up app-wide by DisplayChangeWatcher, window or not.
         InitializeComponent();
-
-        // Display topology changes settle asynchronously (BLUEPRINT P7) —
-        // debounce the burst of WM_DISPLAYCHANGE messages into one refresh.
-        _displayChangeDebounce = new DispatcherTimer
-        {
-            Interval = TimeSpan.FromMilliseconds(600),
-        };
-        _displayChangeDebounce.Tick += async (_, _) =>
-        {
-            _displayChangeDebounce.Stop();
-            if (DataContext is MainViewModel vm)
-                await vm.RefreshCommand.ExecuteAsync(null);
-        };
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -43,8 +27,6 @@ public partial class MainWindow : Window
         base.OnSourceInitialized(e);
         if (PresentationSource.FromVisual(this) is not HwndSource source)
             return;
-
-        source.AddHook(WndProc);
 
         // Native Windows frame, themed: dark title bar + system caption buttons + Mica.
         // No custom chrome — the min/max/close buttons are the OS's own.
@@ -55,16 +37,6 @@ public partial class MainWindow : Window
             var backdrop = DWMSBT_MAINWINDOW;
             DwmSetWindowAttribute(source.Handle, DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, sizeof(int));
         }
-    }
-
-    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
-    {
-        if (msg == WM_DISPLAYCHANGE)
-        {
-            _displayChangeDebounce.Stop();
-            _displayChangeDebounce.Start();
-        }
-        return IntPtr.Zero;
     }
 
     protected override void OnClosing(CancelEventArgs e)

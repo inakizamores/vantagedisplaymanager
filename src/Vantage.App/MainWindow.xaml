@@ -26,12 +26,16 @@
         <local:InverseBooleanConverter x:Key="InverseBool" />
         <local:InverseBooleanToVisibilityConverter x:Key="InverseBoolToVis" />
         <local:StringToSymbolConverter x:Key="StringToSymbol" />
+        <local:SeparatorPrefixConverter x:Key="SeparatorPrefix" />
+        <local:EmptyToNullConverter x:Key="EmptyToNull" />
         <system:Boolean x:Key="False">False</system:Boolean>
     </Window.Resources>
 
     <Grid>
         <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,0,24">
-            <StackPanel MaxWidth="820" Margin="24,8,24,0">
+            <!-- Wide enough for long profile names on a big or maximized window (issue #15), capped
+                 so the cards don't stretch into lines too long to read on an ultrawide. -->
+            <StackPanel MaxWidth="1600" Margin="24,8,24,0">
 
                 <ui:InfoBar
                     Title="{Binding StatusTitle}"
@@ -198,7 +202,16 @@
                         <DataTemplate DataType="{x:Type vm:ProfileItemViewModel}">
                             <ui:CardControl Margin="0,0,0,8">
                                 <ui:CardControl.Header>
-                                    <StackPanel Orientation="Horizontal">
+                                    <!-- A Grid, not a horizontal StackPanel: only a star column
+                                         hands the text a width to wrap at, so a long name breaks
+                                         onto a second line instead of running under the buttons
+                                         (issue #15). Past two lines it ends in "…", with the
+                                         whole name on hover. -->
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
                                         <Image
                                             Source="{Binding LayoutImage}"
                                             Width="88"
@@ -206,21 +219,26 @@
                                             Margin="0,0,14,0"
                                             VerticalAlignment="Center"
                                             RenderOptions.BitmapScalingMode="HighQuality" />
-                                        <StackPanel VerticalAlignment="Center">
-                                            <StackPanel Orientation="Horizontal">
-                                                <ui:TextBlock FontTypography="BodyStrong" Text="{Binding Name}" />
-                                                <TextBlock
-                                                    Text="{Binding StatusText}"
-                                                    Margin="8,1,0,0"
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock
+                                                TextWrapping="Wrap"
+                                                TextTrimming="CharacterEllipsis"
+                                                LineStackingStrategy="BlockLineHeight"
+                                                LineHeight="20"
+                                                MaxHeight="40"
+                                                ToolTip="{Binding Name}">
+                                                <Run Text="{Binding Name, Mode=OneWay}" FontSize="14" FontWeight="SemiBold" /><Run Text="  " /><Run
+                                                    Text="{Binding StatusText, Mode=OneWay}"
                                                     FontSize="12"
                                                     Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
-                                            </StackPanel>
-                                            <TextBlock
-                                                Text="{Binding SummaryText}"
-                                                FontSize="12"
-                                                Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                            </TextBlock>
+                                            <TextBlock FontSize="12" TextTrimming="CharacterEllipsis">
+                                                <Run Text="{Binding SummaryText, Mode=OneWay}" Foreground="{DynamicResource TextFillColorTertiaryBrush}" /><Run
+                                                    Text="{Binding SwitchesOnText, Mode=OneWay, Converter={StaticResource SeparatorPrefix}}"
+                                                    Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                            </TextBlock>
                                         </StackPanel>
-                                    </StackPanel>
+                                    </Grid>
                                 </ui:CardControl.Header>
                                 <!-- Stretch every button to the row height. Left alone, the ones
                                      carrying text size 2px taller than the icon-only ones, so the
@@ -259,6 +277,8 @@
                                         Appearance="Secondary"
                                         Content="Apply"
                                         IsEnabled="{Binding IsPossible}"
+                                        ToolTipService.ShowOnDisabled="True"
+                                        ToolTip="{Binding AvailabilityTooltip, Converter={StaticResource EmptyToNull}}"
                                         Command="{Binding DataContext.ApplyProfileCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                         CommandParameter="{Binding}" />
                                     <ui:Button

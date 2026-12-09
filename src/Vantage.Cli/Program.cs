@@ -58,7 +58,7 @@ internal static class Program
                     return Modes(displayService, args.Skip(1).ToArray());
                 case "snapshot":
                     // Full SystemSnapshot dump — used to record test fixtures and for diagnostics.
-                    Console.WriteLine(JsonSerializer.Serialize(displayService.Capture(), JsonOut));
+                    Console.WriteLine(JsonSerializer.Serialize(displayService.Capture(includeInactive: true), JsonOut));
                     return 0;
                 case "variant":
                     return Variant(displayService, store, args.Skip(1).ToArray());
@@ -101,7 +101,7 @@ internal static class Program
 
     private static int List(DisplayService displayService, bool json)
     {
-        var snapshot = displayService.Capture();
+        var snapshot = displayService.Capture(includeInactive: true);
         if (json)
         {
             Console.WriteLine(JsonSerializer.Serialize(snapshot.Displays, JsonOut));
@@ -129,19 +129,37 @@ internal static class Program
                 Console.WriteLine($"      Physical     {d.PhysicalWidthMm}x{d.PhysicalHeightMm} mm");
             Console.WriteLine();
         }
+
+        if (snapshot.Inactive.Count > 0)
+        {
+            Console.WriteLine($"{snapshot.Inactive.Count} connected but switched off (a profile that needs one switches it on):");
+            Console.WriteLine();
+            foreach (var d in snapshot.Inactive)
+            {
+                Console.WriteLine($"  [off] {d.Identity.FriendlyName ?? "(unnamed)"}{(d.AudioOnly ? "  · audio-only receiver" : "")}");
+                Console.WriteLine($"      Identity     {d.Identity.StableId}");
+                Console.WriteLine($"      Connection   {d.OutputTechnology}");
+                Console.WriteLine();
+            }
+        }
         return 0;
     }
 
     private static int Profiles(DisplayService displayService, ProfileStore store, bool json)
     {
         var envelope = store.Load();
-        var snapshot = displayService.Capture();
+        var snapshot = displayService.Capture(includeInactive: true);
         if (json)
         {
             var rows = envelope.Profiles.Select(p =>
             {
                 var m = ProfileMatcher.Match(p, snapshot);
-                return new { p.Id, p.Name, active = m.IsActive, possible = m.IsPossible, displays = p.Displays.Count };
+                return new
+                {
+                    p.Id, p.Name, active = m.IsActive, possible = m.IsPossible, displays = p.Displays.Count,
+                    switchesOn = m.SwitchedOff.Select(i => i.FriendlyName ?? i.StableId).ToList(),
+                    missing = m.Missing.Select(i => i.FriendlyName ?? i.StableId).ToList(),
+                };
             });
             Console.WriteLine(JsonSerializer.Serialize(rows, JsonOut));
             return 0;
@@ -158,6 +176,10 @@ internal static class Program
             var m = ProfileMatcher.Match(p, snapshot);
             var status = m.IsActive ? "ACTIVE" : m.IsPossible ? "available" : "displays missing";
             Console.WriteLine($"  {p.Name,-30} {status,-18} {p.Displays.Count} display(s)  {p.Id}");
+            if (!m.IsActive && m.IsPossible && m.SwitchedOff.Any())
+                Console.WriteLine($"      switches on: {string.Join(", ", m.SwitchedOff.Select(i => i.FriendlyName ?? i.StableId))}");
+            if (!m.IsPossible)
+                Console.WriteLine($"      not connected: {string.Join(", ", m.Missing.Select(i => i.FriendlyName ?? i.StableId))}");
         }
         return 0;
     }

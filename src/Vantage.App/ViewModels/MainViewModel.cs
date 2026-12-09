@@ -111,6 +111,10 @@ public partial class ProfileItemViewModel(VantageProfile profile) : ObservableOb
     [ObservableProperty] private string _hotkeyText = "";
     [ObservableProperty] private string _shortcutText = "";
     [ObservableProperty] private string _shortcutTooltip = "";
+    /// <summary>"Switches on LG TV" when applying would switch on a connected screen that is off; empty otherwise.</summary>
+    [ObservableProperty] private string _switchesOnText = "";
+    /// <summary>Explains why the profile can't be applied, or what applying it will switch on.</summary>
+    [ObservableProperty] private string _availabilityTooltip = "";
 
     public void Update(VantageProfile profile, ProfileMatchResult match)
     {
@@ -118,7 +122,21 @@ public partial class ProfileItemViewModel(VantageProfile profile) : ObservableOb
         Name = profile.Name;
         IsActive = match.IsActive;
         IsPossible = match.IsPossible;
-        StatusText = match.IsActive ? "Active" : match.IsPossible ? "" : "Displays not connected";
+
+        var off = match.SwitchedOff.Select(DisplayName).Distinct().ToList();
+        var missing = match.Missing.Select(DisplayName).Distinct().ToList();
+        SwitchesOnText = match.IsPossible && off.Count > 0
+            ? off.Count == 1 ? $"Switches on {off[0]}" : $"Switches on {off.Count} screens"
+            : "";
+        StatusText = match.IsActive ? "Active"
+            : !match.IsPossible ? (missing.Count == 1 ? $"{missing[0]} not connected" : "Displays not connected")
+            : "";
+        AvailabilityTooltip = !match.IsPossible
+            ? $"Not connected: {string.Join(", ", missing)}. Windows can't see a monitor that is unplugged, off at its power " +
+              "button or showing another input — turn it on or switch it to this PC and the profile becomes available."
+            : off.Count > 0
+                ? $"Connected but switched off: {string.Join(", ", off)}. Applying this profile switches {(off.Count == 1 ? "it" : "them")} on."
+                : "";
         SummaryText = Summarize(profile);
         HotkeyText = profile.Hotkey is { Length: > 0 } h ? HotkeyService.FormatGesture(h) : "";
         LayoutImage = LayoutThumbnail.Render(ThumbnailDisplay.From(profile));
@@ -130,6 +148,8 @@ public partial class ProfileItemViewModel(VantageProfile profile) : ObservableOb
             ? "Add this preset to the Start menu as a shortcut"
             : $"Shortcut on {string.Join(" and ", shortcuts.Select(DescribeLocation).Distinct())} — click to change or remove it";
     }
+
+    private static string DisplayName(MonitorIdentity identity) => identity.FriendlyName ?? identity.StableId;
 
     internal static string Summarize(VantageProfile profile) =>
         string.Join("  ·  ", profile.Displays.Where(d => d.Enabled)
@@ -405,7 +425,8 @@ public partial class MainViewModel : ObservableObject
     {
         try
         {
-            var snapshot = await Task.Run(_displayService.Capture);
+            // Switched-off monitors too, so a profile that needs one reads "switches on", not "not connected".
+            var snapshot = await Task.Run(() => _displayService.Capture(includeInactive: true));
             var envelope = await Task.Run(_store.Load);
             var archive = await Task.Run(_archive.Load);
 
@@ -589,8 +610,11 @@ public partial class MainViewModel : ObservableObject
 
     public async Task OnHotkeyPressedAsync(Guid profileId)
     {
+        // Not gated on IsPossible: that can be a moment stale (a monitor that has just come
+        // back), and a press that does nothing looks broken. The engine checks for itself and
+        // says why when it really can't apply.
         var item = Profiles.FirstOrDefault(p => p.Id == profileId);
-        if (item is not null && item.IsPossible && !IsBusy)
+        if (item is not null && !IsBusy)
             await ApplyProfileAsync(item);
     }
 

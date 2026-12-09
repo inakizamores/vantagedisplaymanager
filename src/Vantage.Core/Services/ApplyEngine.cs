@@ -92,17 +92,21 @@ public sealed class ApplyEngine(DisplayService displayService)
         {
             // 1. Resolve adapter LUIDs: stored LUID → adapter device path → current LUID (P3).
             Report(ApplyStepKind.ResolveAdapters, "Re-mapping adapter identifiers for this session");
-            var current = displayService.Capture();
+            // Switched-off monitors are listed too: a profile that needs one switches it on,
+            // rather than refusing as if it were unplugged (issues #8, #19).
+            var current = displayService.Capture(includeInactive: true);
             if (allowRollback)
                 rollback = ProfileStore.FromSnapshot(current, "(automatic rollback)");
             var luidMap = BuildLuidMap(profile.Replay, current, log);
 
-            var missing = ProfileMatcher.Match(profile, current).Displays
-                .Where(d => d.Kind == DisplayMatchKind.DisplayMissing)
-                .Select(d => d.ProfileIdentity.FriendlyName ?? d.ProfileIdentity.StableId)
-                .ToList();
+            var before = ProfileMatcher.Match(profile, current);
+            var missing = before.Missing.Select(Name).ToList();
             if (missing.Count > 0)
-                return Fail(log, $"Displays required by this profile are not connected: {string.Join(", ", missing)}");
+                return Fail(log, MissingMessage(missing));
+
+            var switchingOn = before.SwitchedOff.Select(Name).ToList();
+            if (switchingOn.Count > 0)
+                Report(ApplyStepKind.ApplyTopology, $"Switching on {string.Join(", ", switchingOn)} (connected but off)");
 
             // Looked at now, before anything moves: for a few hundred milliseconds around a mode
             // change the driver reports plain RGB no matter what it has stored.
@@ -121,7 +125,7 @@ public sealed class ApplyEngine(DisplayService displayService)
             var liveIds = current.Displays.Select(d => d.Identity.StableId)
                 .Where(id => !keptOn.Contains(id))
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var sameTopology = wantedIds.SetEquals(liveIds);
+            var sameTopology = wantedIds.SetEquals(liveIds) && switchingOn.Count == 0;
 
             if (sameTopology)
             {
@@ -131,6 +135,14 @@ public sealed class ApplyEngine(DisplayService displayService)
             {
                 var (paths, modes) = DisplayService.ToNative(profile.Replay, luidMap);
 
+                // A monitor that has moved to another connector since the profile was saved is
+                // driven where it is now, not where it used to be.
+                var moves = ReplayRetarget.Plan(profile, before, paths, out var retargetNote);
+                if (retargetNote is not null)
+                    Report(ApplyStepKind.ResolveAdapters, retargetNote);
+                if (moves.Count > 0)
+                    ReplayRetarget.Apply(paths, modes, moves);
+
                 // Validate before touching anything.
                 Report(ApplyStepKind.Validate, "Validating configuration with Windows (SDC_VALIDATE)");
                 var err = CcdApi.Validate(paths, modes);
@@ -139,7 +151,10 @@ public sealed class ApplyEngine(DisplayService displayService)
                     Report(ApplyStepKind.Validate, $"Full-config validation failed ({err}); trying topology-only fallback");
                     err = CcdApi.ApplyTopologyOnly(paths);
                     if (err != 0)
-                        return Fail(log, $"Windows rejected the configuration (error {err}).");
+                        return Fail(log, switchingOn.Count > 0
+                            ? $"Windows would not switch on {string.Join(", ", switchingOn)} (error {err}). " +
+                              "If the monitor is showing another input or asleep, wake it or switch it to this PC and try again."
+                            : $"Windows rejected the configuration (error {err}).");
                     Report(ApplyStepKind.ApplyTopology, "Applied topology-only fallback");
                 }
                 else
@@ -170,13 +185,13 @@ public sealed class ApplyEngine(DisplayService displayService)
 
             // 5. Per-display settings, each verified by re-query.
             var snapshot = displayService.Capture();
-            var byStableId = SafeIndex.By(snapshot.Displays, d => d.Identity.StableId,
-                nameof(ApplyEngine), StringComparer.OrdinalIgnoreCase);
+            var liveFor = ProfileMatcher.LiveDisplays(profile, snapshot);
 
-            foreach (var wanted in profile.Displays.Where(d => d.Enabled))
+            for (var i = 0; i < profile.Displays.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
-                if (!byStableId.TryGetValue(wanted.Identity.StableId, out var live))
+                var wanted = profile.Displays[i];
+                if (!wanted.Enabled || liveFor[i] is not { } live)
                     continue;
 
                 var luid = new LUID
@@ -206,7 +221,7 @@ public sealed class ApplyEngine(DisplayService displayService)
             // 6. Final semantic verification (P1) — the truth comes from re-capture, not from
             //    setters — then automatic failure policy: hard problems revert, soft ones warn.
             Report(ApplyStepKind.Verify, "Verifying final state");
-            var final = displayService.Capture();
+            var final = displayService.Capture(includeInactive: true);
             var match = ProfileMatcher.Match(profile, final);
             var (hardProblems, warnings) = ClassifyProblems(match);
 
@@ -262,6 +277,11 @@ public sealed class ApplyEngine(DisplayService displayService)
                 hard.Add($"{name} disappeared during apply");
                 continue;
             }
+            if (d.Kind == DisplayMatchKind.DisplayOff)
+            {
+                hard.Add($"{name} is connected but did not switch on");
+                continue;
+            }
             foreach (var diff in d.Diffs)
             {
                 var text = $"{name}: {diff.Field} expected {diff.Expected}, got {diff.Actual}";
@@ -304,14 +324,28 @@ public sealed class ApplyEngine(DisplayService displayService)
         return new ApplyReport { Succeeded = false, Log = log, FailureReason = reason };
     }
 
-    private static Dictionary<ulong, ulong> BuildLuidMap(ReplayPayload replay, SystemSnapshot current, List<string> log)
+    private static string Name(MonitorIdentity identity) => identity.FriendlyName ?? identity.StableId;
+
+    /// <summary>What to tell someone whose profile needs a monitor Windows can't see at all.</summary>
+    internal static string MissingMessage(IReadOnlyList<string> names) =>
+        $"{string.Join(", ", names)} {(names.Count == 1 ? "isn't" : "aren't")} connected right now, so this profile can't be applied. " +
+        "If it's plugged in, make sure it's powered on and set to this PC's input — Windows can't see a monitor " +
+        "that is off at its power button or showing another input.";
+
+    internal static Dictionary<ulong, ulong> BuildLuidMap(ReplayPayload replay, SystemSnapshot current, List<string> log)
     {
-        // Current adapter device path → current LUID.
+        // Current adapter device path → current LUID. Switched-off monitors count too: an
+        // adapter whose every screen is off has no active display to learn its LUID from.
         var currentByPath = new Dictionary<string, ulong>(StringComparer.OrdinalIgnoreCase);
         foreach (var d in current.Displays)
         {
             if (d.AdapterDevicePath is { Length: > 0 } path)
                 currentByPath[path] = d.Address.AdapterLuid;
+        }
+        foreach (var d in current.Inactive)
+        {
+            if (d.AdapterDevicePath is { Length: > 0 } path)
+                currentByPath.TryAdd(path, d.AdapterLuid);
         }
 
         var map = new Dictionary<ulong, ulong>();
@@ -340,13 +374,13 @@ public sealed class ApplyEngine(DisplayService displayService)
     private bool ReconcileModes(VantageProfile profile, Action<ApplyStepKind, string> report)
     {
         var snapshot = displayService.Capture();
-        var liveById = SafeIndex.By(snapshot.Displays, d => d.Identity.StableId,
-            nameof(ApplyEngine), StringComparer.OrdinalIgnoreCase);
+        var liveFor = ProfileMatcher.LiveDisplays(profile, snapshot);
         var staged = false;
 
-        foreach (var wanted in profile.Displays.Where(d => d.Enabled))
+        for (var i = 0; i < profile.Displays.Count; i++)
         {
-            if (!liveById.TryGetValue(wanted.Identity.StableId, out var live) || live.GdiDeviceName is not { Length: > 0 } gdiName)
+            var wanted = profile.Displays[i];
+            if (!wanted.Enabled || liveFor[i] is not { } live || live.GdiDeviceName is not { Length: > 0 } gdiName)
                 continue;
 
             var wantedHz = (uint)Math.Round(wanted.RefreshMillihertz / 1000.0);
