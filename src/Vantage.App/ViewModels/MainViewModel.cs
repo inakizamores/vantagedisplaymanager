@@ -28,7 +28,8 @@ public partial class DisplayItemViewModel : ObservableObject
     [ObservableProperty] private bool _isPrimary;
     [ObservableProperty] private bool _hdrSupported;
     [ObservableProperty] private bool _hdrOn;
-    [ObservableProperty] private string _iconSymbol = "Desktop24";
+    [ObservableProperty] private Wpf.Ui.Controls.SymbolRegular _iconSymbol = Wpf.Ui.Controls.SymbolRegular.Desktop24;
+    [ObservableProperty] private bool _isAudioOnly;
 
     public void Update(DisplayState d) => Update(d, null);
 
@@ -49,8 +50,21 @@ public partial class DisplayItemViewModel : ObservableObject
             : "";
         var bpcText = d.OutputBpc is { } bpc ? $" · {bpc} bpc" : "";
         DetailText = $"{Prettify(d.OutputTechnology)}{scale}{hdrText}{bpcText}";
-        IconSymbol = d.OutputTechnology.Contains("Internal") ? "Laptop24" : "Desktop24";
+        IconSymbol = d.OutputTechnology.Contains("Internal")
+            ? Wpf.Ui.Controls.SymbolRegular.Laptop24
+            : Wpf.Ui.Controls.SymbolRegular.Desktop24;
         HdrSupported = d.Hdr.Supported;
+
+        // An AV receiver kept on for its HDMI audio: say so, rather than list it as a monitor.
+        IsAudioOnly = d.AudioOnly && AudioOnlyDisplays.KeepConnected;
+        if (IsAudioOnly)
+        {
+            BadgeText = "Audio only";
+            IconSymbol = Wpf.Ui.Controls.SymbolRegular.Speaker224;
+            ModeText = "Kept on for HDMI audio · not part of any profile";
+            DetailText = $"{d.Width} × {d.Height} · {d.RefreshHz:0.###} Hz · {Prettify(d.OutputTechnology)} · parked at the desktop's corner";
+            HdrSupported = false;
+        }
 
         _suppressHdrToggle = true;
         HdrOn = d.Hdr.Enabled;

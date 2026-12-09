@@ -40,7 +40,12 @@ public partial class LayoutEditorWindow : Window
     public LayoutEditorWindow(SystemSnapshot snapshot, ApplyEngine engine)
     {
         InitializeComponent();
-        _snapshot = snapshot;
+        // An AV receiver kept on for audio isn't arranged by hand: the engine parks it at the
+        // corner of whatever layout is applied (unless it's the only display left).
+        var screens = AudioOnlyDisplays.KeepConnected
+            ? snapshot.Displays.Where(d => !d.AudioOnly).ToList()
+            : snapshot.Displays.ToList();
+        _snapshot = screens.Count > 0 ? snapshot with { Displays = screens } : snapshot;
         _engine = engine;
         Loaded += (_, _) => BuildNodes();
     }
