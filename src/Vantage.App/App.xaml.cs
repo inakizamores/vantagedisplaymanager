@@ -142,6 +142,8 @@ public partial class App : Application
             await ViewModel.RefreshAsync();
             if (_trayIcon?.ContextMenu is { IsOpen: true })
                 RefreshTrayProfiles();
+            // Brightness as the monitors report it now (their own buttons may have moved it).
+            await ViewModel.RefreshMonitorControlsAsync();
         };
         _trayIcon.ForceCreate();
     }

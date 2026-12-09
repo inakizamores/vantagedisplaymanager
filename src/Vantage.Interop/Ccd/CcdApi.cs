@@ -76,7 +76,12 @@ public static class CcdApi
     /// no path may point into one, and SDC_ALLOW_CHANGES is only valid with a supplied config —
     /// combined with SDC_TOPOLOGY_SUPPLIED it makes every call fail with ERROR_INVALID_PARAMETER.
     /// </summary>
-    public static int ApplyTopologyOnly(DISPLAYCONFIG_PATH_INFO[] paths)
+    public static int ApplyTopologyOnly(DISPLAYCONFIG_PATH_INFO[] paths) => TopologyOnly(paths, SetDisplayConfigFlags.Apply);
+
+    /// <summary>Asks Windows whether <see cref="ApplyTopologyOnly"/> would be accepted, changing nothing.</summary>
+    public static int ValidateTopologyOnly(DISPLAYCONFIG_PATH_INFO[] paths) => TopologyOnly(paths, SetDisplayConfigFlags.Validate);
+
+    private static int TopologyOnly(DISPLAYCONFIG_PATH_INFO[] paths, SetDisplayConfigFlags action)
     {
         var bare = new DISPLAYCONFIG_PATH_INFO[paths.Length];
         for (var i = 0; i < paths.Length; i++)
@@ -86,7 +91,7 @@ public static class CcdApi
             bare[i].TargetInfo.ModeInfoIdx = DISPLAYCONFIG_PATH_SOURCE_INFO.PATH_MODE_IDX_INVALID;
         }
         return NativeMethods.SetDisplayConfig((uint)bare.Length, bare, 0, null,
-            SetDisplayConfigFlags.Apply | SetDisplayConfigFlags.TopologySupplied);
+            action | SetDisplayConfigFlags.TopologySupplied);
     }
 
     private static DISPLAYCONFIG_DEVICE_INFO_HEADER Header<T>(DISPLAYCONFIG_DEVICE_INFO_TYPE type, LUID adapterId, uint id)

@@ -17,8 +17,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
   and so on, listed from what the monitor reports) to send each time the profile is applied. A
   monitor the profile switches off gets its settings first, while Windows can still reach it,
   so a profile can hand shared monitors to another computer and take the rest; a monitor that
-  stays on gets its settings once the switch is done. A monitor that doesn't take them never
-  fails the profile: you get a warning saying which and why.
+  stays on gets its settings once the switch is done. Inputs are only switched once Windows has
+  accepted the new arrangement, so a refused switch never strands a monitor on another computer's
+  picture, and an automatic rollback doesn't wait for a monitor that was handed away. A monitor
+  that doesn't take its settings never fails the profile: you get a warning saying which and why.
 - **`vantagectl brightness`** shows or sets brightness on one display or all of them, and
   **`vantagectl input`** shows the inputs a monitor lists or switches to one (`hdmi1`, `dp2`,
   `0x11`…).
@@ -45,7 +47,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
   merged so a monitor only gets the newest value, at most one every 100 ms. A monitor that
   stops answering is left alone for the rest of the session and can't hold up the others. A
   monitor Vantage was talking to when it crashed is skipped from then on.
-  **Settings → Retry monitor controls** asks them all again.
+  **Settings → Brightness sliders → Retry** asks them all again.
+- Monitors are only asked for their brightness when the displays change or the tray menu opens,
+  not on every device change. To keep Vantage from talking to monitors at all unless a profile's
+  monitor settings or a `vantagectl` command ask it to, turn **Settings → Brightness sliders** off.
+- Going back to an older version keeps your profiles, but the first change it saves drops their
+  monitor settings.
 
 ## [1.2.1] — 2026-12-09
 

@@ -503,20 +503,24 @@
                 <ui:CardControl Margin="0,0,0,8" Icon="{ui:SymbolIcon BrightnessHigh24}">
                     <ui:CardControl.Header>
                         <StackPanel>
-                            <ui:TextBlock FontTypography="BodyStrong" Text="Retry monitor controls" />
+                            <ui:TextBlock FontTypography="BodyStrong" Text="Brightness sliders" />
                             <TextBlock
-                                Text="Brightness and input switching talk to monitors over DDC/CI. A monitor that stops answering is left alone so it can't hang Vantage — this asks every monitor again, for example after turning DDC/CI on in its menu"
+                                Text="On the display cards and in the tray, read from each monitor over DDC/CI. Off, Vantage only talks to a monitor when a profile's monitor settings ask it to. A monitor that stops answering is left alone so it can't hang Vantage; Retry asks every monitor again, for example after turning DDC/CI on in its menu"
                                 FontSize="12"
                                 TextWrapping="Wrap"
                                 Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
                         </StackPanel>
                     </ui:CardControl.Header>
-                    <ui:Button
-                        VerticalAlignment="Stretch"
-                        Appearance="Secondary"
-                        Icon="{ui:SymbolIcon ArrowClockwise24}"
-                        Content="Retry"
-                        Command="{Binding RetryMonitorControlsCommand}" />
+                    <StackPanel Orientation="Horizontal">
+                        <ui:Button
+                            VerticalAlignment="Center"
+                            Appearance="Secondary"
+                            Icon="{ui:SymbolIcon ArrowClockwise24}"
+                            Content="Retry"
+                            ToolTip="Ask every monitor again, including ones that stopped answering"
+                            Command="{Binding RetryMonitorControlsCommand}" />
+                        <ui:ToggleSwitch Margin="16,0,0,0" IsChecked="{Binding ShowBrightnessControls, Mode=TwoWay}" />
+                    </StackPanel>
                 </ui:CardControl>
 
                 <ui:CardControl Margin="0,0,0,8" Icon="{ui:SymbolIcon Folder24}">

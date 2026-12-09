@@ -209,7 +209,7 @@ public sealed class MonitorControls
         {
             return hdr
                 ? basic with { Brightness = BrightnessKind.SdrContent, BrightnessPercent = NitsToPercent(d.Hdr.SdrWhiteLevelNits!.Value) }
-                : basic with { Note = "Stopped answering DDC/CI earlier — Settings → Retry monitor controls to try again" };
+                : basic with { Note = "Stopped answering DDC/CI earlier — Settings → Brightness sliders → Retry to try again" };
         }
 
         var wantCaps = askForInputs && !_listedInputs.ContainsKey(key);
@@ -219,6 +219,15 @@ public sealed class MonitorControls
                 return ((VcpValue? Brightness, VcpValue? Input, IReadOnlyList<uint> Inputs)?)null;
 
             var brightness = _bus.Get(handle, DdcApi.VcpBrightness, out _);
+            if (brightness is null)
+            {
+                // Perhaps a handle from before the arrangement changed: enumerate once more.
+                ReleaseHandles();
+                if (Handle(key) is not { } fresh)
+                    return null;
+                handle = fresh;
+                brightness = _bus.Get(handle, DdcApi.VcpBrightness, out _);
+            }
             if (brightness is { Maximum: > 0 } b)
                 _maxima[key] = b.Maximum;
             VcpValue? input = brightness is null ? null : _bus.Get(handle, DdcApi.VcpInputSource, out _);
@@ -294,17 +303,20 @@ public sealed class MonitorControls
                 return !Avoided(key) && WriteBrightness(key, job.Percent, verify: false);
             }, key, _callTimeout).ConfigureAwait(false);
 
+            bool newer;
             lock (_pendingGate)
             {
-                // Stop on a newer value only if there is one; a timed-out monitor is dropped.
-                var newer = _pending.TryGetValue(key, out var now) && now.Percent != job.Percent && !Avoided(key);
+                // Go again only for a newer value; a timed-out monitor is dropped.
+                newer = _pending.TryGetValue(key, out var now) && now.Percent != job.Percent && !Avoided(key);
                 if (!newer)
-                {
                     _pending.Remove(key);
-                    if (sent)
-                        BrightnessApplied?.Invoke(job.Display.Identity.StableId, job.Percent);
-                    return;
-                }
+            }
+            if (!newer)
+            {
+                // Raised outside the lock: a handler may call back into SetBrightness.
+                if (sent)
+                    BrightnessApplied?.Invoke(job.Display.Identity.StableId, job.Percent);
+                return;
             }
         }
     }
@@ -402,12 +414,15 @@ public sealed class MonitorControls
             if (Handle(key) is not { } handle)
                 return "it isn't reachable over DDC/CI";
             Space(key);
-            if (_bus.Set(handle, DdcApi.VcpInputSource, value & 0xFF, out var err))
+            if (!_bus.Set(handle, DdcApi.VcpInputSource, value & 0xFF, out var err))
             {
-                _lastWrite[key] = Stopwatch.StartNew();
-                return ""; // success; null is reserved for "no answer in time"
+                // A stale handle (the arrangement just changed): enumerate once more and retry.
+                ReleaseHandles();
+                if (Handle(key) is not { } fresh || !_bus.Set(fresh, DdcApi.VcpInputSource, value & 0xFF, out err))
+                    return $"the monitor refused it (0x{err:X8})";
             }
-            return $"the monitor refused it (0x{err:X8})";
+            _lastWrite[key] = Stopwatch.StartNew();
+            return ""; // success; null is reserved for "no answer in time"
         }, key, _callTimeout).ConfigureAwait(false);
 
         return result switch
@@ -521,9 +536,14 @@ public sealed class MonitorControls
         var started = new TaskCompletionSource<BlockingCollection<Action>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         BlockingCollection<Action>? runningOn = null;
+        var abandoned = 0;
 
         Post(() =>
         {
+            // The caller gave up waiting for its turn: running now would, say, switch an input
+            // minutes after anyone asked for it.
+            if (Volatile.Read(ref abandoned) == 1)
+                return;
             lock (_workerGate)
                 runningOn = _queue;
             started.TrySetResult(runningOn);
@@ -532,19 +552,22 @@ public sealed class MonitorControls
             var firstContact = _contacted.TryAdd(key, true);
             if (firstContact)
                 _safety.BeginProbe(key);
+            T result;
             try
             {
-                done.TrySetResult(work());
+                result = work();
             }
             catch (Exception ex)
             {
-                done.TrySetException(ex);
-            }
-            finally
-            {
                 if (firstContact)
-                    _safety.EndProbe();
+                    _safety.EndProbe(key);
+                done.TrySetException(ex);
+                return;
             }
+            // Cleared before the caller hears back, so nothing it does next sees a stale mark.
+            if (firstContact)
+                _safety.EndProbe(key);
+            done.TrySetResult(result);
         });
 
         try
@@ -575,6 +598,7 @@ public sealed class MonitorControls
         }
         catch (TimeoutException)
         {
+            Interlocked.Exchange(ref abandoned, 1);
             return default;
         }
         catch (Exception ex)

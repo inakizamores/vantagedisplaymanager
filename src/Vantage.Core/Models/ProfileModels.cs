@@ -45,14 +45,15 @@ public sealed record VantageProfile
 /// <summary>What a profile does to one monitor's own settings when it is applied (issues #18, #19).</summary>
 public sealed record MonitorAction
 {
-    public required MonitorIdentity Identity { get; init; }
+    /// <summary>Not <c>required</c>: one damaged entry must not make the whole profile file unreadable.</summary>
+    public MonitorIdentity Identity { get; init; } = null!;
     /// <summary>Monitor brightness, 0–100 of the monitor's own range (DDC/CI VCP 0x10).</summary>
     public int? BrightnessPercent { get; init; }
     /// <summary>Input source to switch to (DDC/CI VCP 0x60), e.g. 0x11 for HDMI 1.</summary>
     public uint? InputSource { get; init; }
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool IsEmpty => BrightnessPercent is null && InputSource is null;
+    public bool IsEmpty => Identity is null || (BrightnessPercent is null && InputSource is null);
 }
 
 /// <summary>Versioned on-disk envelope (BLUEPRINT P8).</summary>

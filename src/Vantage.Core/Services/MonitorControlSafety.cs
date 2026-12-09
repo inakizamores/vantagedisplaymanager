@@ -8,9 +8,11 @@ namespace Vantage.Core.Services;
 /// DDC/CI goes straight to the monitor's firmware, and a few monitors answer some requests by
 /// hanging the call or resetting. A tray app that probes such a monitor at every start would hang
 /// at every start. Before the first contact with a monitor in a session its id is written down;
-/// after the reply it is cleared. If the app finds an id still written at startup, that monitor
-/// was being talked to when the app died, and it is not contacted again until the user asks
-/// (Settings → Retry monitor controls). Same idea as Twinkle Tray's ddc-probe.lock.
+/// after the reply it is cleared. If the app finds an id still written by a process that is no
+/// longer running, that monitor was being talked to when the process died, and it is not
+/// contacted again until the user asks (Settings → Brightness sliders → Retry). Same idea as Twinkle
+/// Tray's ddc-probe.lock, with one mark per monitor and process so the app and vantagectl can
+/// run side by side.
 /// </summary>
 public sealed class MonitorControlSafety
 {
@@ -18,12 +20,16 @@ public sealed class MonitorControlSafety
     private readonly object _gate = new();
     private State _state;
 
+    private sealed class Probe
+    {
+        public string Key { get; set; } = "";
+        public int Process { get; set; }
+    }
+
     private sealed class State
     {
         public List<string> Unresponsive { get; set; } = [];
-        public string? Probing { get; set; }
-        /// <summary>The process that was probing: the app and vantagectl can run side by side.</summary>
-        public int ProbingProcess { get; set; }
+        public List<Probe> Probing { get; set; } = [];
     }
 
     public static MonitorControlSafety Default { get; } = CreateDefault();
@@ -32,8 +38,8 @@ public sealed class MonitorControlSafety
     {
         var safety = new MonitorControlSafety(Path.Combine(VantageDataPaths.Root, "monitor-controls.json"));
         // Exiting normally mid-conversation (vantagectl finishing, the app closing during a slow
-        // capabilities read) is not a crash. A real crash never gets here, so its mark stays.
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => safety.EndProbe();
+        // capabilities read) is not a crash. A real crash never gets here, so its marks stay.
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => safety.EndAllProbes();
         return safety;
     }
 
@@ -41,15 +47,18 @@ public sealed class MonitorControlSafety
     {
         _path = path;
         _state = Read(path);
-        if (_state.Probing is { Length: > 0 } crashed && !IsAlive(_state.ProbingProcess))
+        var crashed = _state.Probing.Where(p => !IsAlive(p.Process)).ToList();
+        if (crashed.Count == 0)
+            return;
+        foreach (var probe in crashed)
         {
             AppLog.Write(nameof(MonitorControlSafety),
-                $"The app stopped while talking to monitor '{crashed}' over DDC/CI; leaving it alone from now on.");
-            if (!_state.Unresponsive.Contains(crashed, StringComparer.OrdinalIgnoreCase))
-                _state.Unresponsive.Add(crashed);
-            _state.Probing = null;
-            Write();
+                $"Vantage stopped while talking to monitor '{probe.Key}' over DDC/CI; leaving it alone from now on.");
+            if (!_state.Unresponsive.Contains(probe.Key, StringComparer.OrdinalIgnoreCase))
+                _state.Unresponsive.Add(probe.Key);
+            _state.Probing.Remove(probe);
         }
+        Write();
     }
 
     public bool IsUnresponsive(string key)
@@ -72,21 +81,35 @@ public sealed class MonitorControlSafety
     {
         lock (_gate)
         {
-            _state.Probing = key;
-            _state.ProbingProcess = Environment.ProcessId;
+            Reload();
+            _state.Probing.Add(new Probe { Key = key, Process = Environment.ProcessId });
             Write();
         }
     }
 
     /// <summary>Marks a first contact as finished, whatever its outcome.</summary>
-    public void EndProbe()
+    public void EndProbe(string key)
     {
         lock (_gate)
         {
-            if (_state.Probing is null)
+            Reload();
+            var mine = _state.Probing.FirstOrDefault(p => p.Process == Environment.ProcessId &&
+                                                          string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase));
+            if (mine is null)
                 return;
-            _state.Probing = null;
+            _state.Probing.Remove(mine);
             Write();
+        }
+    }
+
+    /// <summary>Clears every mark this process left, on a normal exit.</summary>
+    public void EndAllProbes()
+    {
+        lock (_gate)
+        {
+            Reload();
+            if (_state.Probing.RemoveAll(p => p.Process == Environment.ProcessId) > 0)
+                Write();
         }
     }
 
@@ -95,9 +118,23 @@ public sealed class MonitorControlSafety
     {
         lock (_gate)
         {
-            _state = new State();
+            Reload();
+            _state.Unresponsive.Clear();
             Write();
         }
+    }
+
+    /// <summary>Picks up what another process (the app, vantagectl) wrote meanwhile.</summary>
+    private void Reload()
+    {
+        var onDisk = Read(_path);
+        foreach (var key in _state.Unresponsive)
+            if (!onDisk.Unresponsive.Contains(key, StringComparer.OrdinalIgnoreCase))
+                onDisk.Unresponsive.Add(key);
+        // Our own marks are authoritative; others' come from the file.
+        onDisk.Probing.RemoveAll(p => p.Process == Environment.ProcessId);
+        onDisk.Probing.AddRange(_state.Probing.Where(p => p.Process == Environment.ProcessId));
+        _state = onDisk;
     }
 
     private static bool IsAlive(int processId)
@@ -120,7 +157,12 @@ public sealed class MonitorControlSafety
         try
         {
             if (File.Exists(path))
-                return JsonSerializer.Deserialize<State>(File.ReadAllText(path)) ?? new State();
+            {
+                var state = JsonSerializer.Deserialize<State>(File.ReadAllText(path)) ?? new State();
+                state.Unresponsive ??= [];
+                state.Probing ??= [];
+                return state;
+            }
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
@@ -133,18 +175,18 @@ public sealed class MonitorControlSafety
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            if (_state.Probing is null && _state.Unresponsive.Count == 0)
+            if (_state.Probing.Count == 0 && _state.Unresponsive.Count == 0)
             {
                 if (File.Exists(_path))
                     File.Delete(_path);
                 return;
             }
+            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
             File.WriteAllText(_path, JsonSerializer.Serialize(_state));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Best effort: losing the sentinel is no worse than not having one.
+            // Best effort: losing the marker is no worse than not having one.
         }
     }
 }

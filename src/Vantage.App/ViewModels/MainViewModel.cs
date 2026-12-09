@@ -262,6 +262,7 @@ public partial class MainViewModel : ObservableObject
         StartWithWindows = StartupManager.IsEnabled();
         CheckUpdatesAtStartup = _settings.CheckForUpdatesAtStartup;
         CloseToTray = _settings.CloseToTray;
+        ShowBrightnessControls = _settings.ShowBrightnessControls;
         KeepAudioScreensConnected = _settings.KeepAudioScreensConnected;
         _suppressSettingSideEffects = false;
 
@@ -380,6 +381,9 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _startWithWindows;
     [ObservableProperty] private bool _checkUpdatesAtStartup;
     [ObservableProperty] private bool _closeToTray;
+
+    /// <summary>Settings: brightness sliders on display cards and in the tray (reads monitors over DDC/CI).</summary>
+    [ObservableProperty] private bool _showBrightnessControls = true;
     [ObservableProperty] private bool _keepAudioScreensConnected;
     [ObservableProperty] private string _audioScreensText = "None found";
 
@@ -419,6 +423,16 @@ public partial class MainViewModel : ObservableObject
             return;
         _settings.CheckForUpdatesAtStartup = value;
         SaveSettings();
+    }
+
+    partial void OnShowBrightnessControlsChanged(bool value)
+    {
+        if (_suppressSettingSideEffects)
+            return;
+        _settings.ShowBrightnessControls = value;
+        SaveSettings();
+        if (_lastSnapshot is { } snapshot)
+            _ = LoadMonitorControlsAsync(snapshot, TimeSpan.Zero);
     }
 
     partial void OnCloseToTrayChanged(bool value)
@@ -486,7 +500,8 @@ public partial class MainViewModel : ObservableObject
             await _dispatcher.InvokeAsync(() =>
             {
                 SyncDisplays(snapshot);
-                _ = LoadMonitorControlsAsync(snapshot);
+                _lastSnapshot = snapshot;
+                _ = LoadMonitorControlsAsync(snapshot, TimeSpan.FromMinutes(1));
                 var audioScreens = snapshot.Displays.Where(d => d.AudioOnly)
                     .Select(d => d.Identity.FriendlyName ?? d.Identity.StableId).ToList();
                 AudioScreensText = audioScreens.Count > 0
@@ -508,10 +523,36 @@ public partial class MainViewModel : ObservableObject
     }
 
     private int _controlsGeneration;
+    private SystemSnapshot? _lastSnapshot;
+    private string _controlsKey = "";
+    private DateTime _controlsReadAt;
 
-    /// <summary>Brightness for every display, read in the background (DDC/CI is slow).</summary>
-    private async Task LoadMonitorControlsAsync(SystemSnapshot snapshot)
+    /// <summary>Re-reads brightness if the last reading is more than a few seconds old — the tray menu opening.</summary>
+    public Task RefreshMonitorControlsAsync() =>
+        _lastSnapshot is { } snapshot ? LoadMonitorControlsAsync(snapshot, TimeSpan.FromSeconds(5)) : Task.CompletedTask;
+
+    /// <summary>
+    /// Brightness for every display, read in the background (DDC/CI is slow). Refreshes come
+    /// often — any USB device plugged in triggers one — so monitors are only asked again when
+    /// the displays changed or the last answer is older than <paramref name="maxAge"/>.
+    /// </summary>
+    private async Task LoadMonitorControlsAsync(SystemSnapshot snapshot, TimeSpan maxAge)
     {
+        if (!ShowBrightnessControls)
+        {
+            _controlsKey = "";
+            foreach (var d in Displays)
+                d.BrightnessAvailable = false;
+            HasBrightnessControls = false;
+            return;
+        }
+
+        var key = string.Join("|", snapshot.Displays.Select(d => $"{d.Identity.StableId}:{d.Hdr.Enabled}:{d.Hdr.SdrWhiteLevelNits}"));
+        if (key == _controlsKey && DateTime.UtcNow - _controlsReadAt < maxAge)
+            return;
+        _controlsKey = key;
+        _controlsReadAt = DateTime.UtcNow;
+
         var generation = ++_controlsGeneration;
         try
         {
@@ -539,6 +580,7 @@ public partial class MainViewModel : ObservableObject
     private async Task RetryMonitorControlsAsync()
     {
         MonitorControls.Shared.Retry();
+        _controlsKey = ""; // ask again even if nothing changed
         await RefreshAsync();
         ShowStatus("Monitor controls", "Every monitor will be asked again over DDC/CI.", Wpf.Ui.Controls.InfoBarSeverity.Informational);
     }

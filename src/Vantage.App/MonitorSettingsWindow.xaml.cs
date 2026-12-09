@@ -34,7 +34,7 @@ public partial class MonitorSettingsWindow : Window
         InitializeComponent();
         TitleText.Text = $"Monitor settings — {profile.Name}";
 
-        var saved = profile.MonitorActions ?? [];
+        var saved = (profile.MonitorActions ?? []).Where(a => a.Identity is not null).ToList();
         var live = ProfileMatcher.LiveDisplays(profile, snapshot);
         var screens = snapshot.Displays.Where(d => !(d.AudioOnly && AudioOnlyDisplays.KeepConnected)).ToList();
 

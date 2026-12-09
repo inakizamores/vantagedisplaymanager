@@ -328,7 +328,7 @@ public class MonitorControlsTests : IDisposable
             // The hung one is left alone for the session — no new call reaches it.
             var reads = stuck.Reads;
             var again = await controls.ReadOneAsync(Display(Dell, "Dell"));
-            Assert.Contains("Retry monitor controls", again.Note);
+            Assert.Contains("Brightness sliders → Retry", again.Note);
             Assert.Equal("it stopped answering DDC/CI earlier", await controls.SetInputAsync(Display(Dell), 0x11));
             Assert.Equal(reads, stuck.Reads);
         }
@@ -400,7 +400,7 @@ public class MonitorControlsTests : IDisposable
         })!;
         try
         {
-            File.WriteAllText(path, JsonSerializer.Serialize(new { Unresponsive = Array.Empty<string>(), Probing = "X", ProbingProcess = other.Id }));
+            File.WriteAllText(path, JsonSerializer.Serialize(new { Unresponsive = Array.Empty<string>(), Probing = new[] { new { Key = "X", Process = other.Id } } }));
             Assert.False(new MonitorControlSafety(path).IsUnresponsive("X"));
 
             other.Kill();
@@ -412,6 +412,68 @@ public class MonitorControlsTests : IDisposable
             if (!other.HasExited)
                 other.Kill();
         }
+    }
+
+    [Fact]
+    public void EveryMonitorBeingProbedInACrash_IsRemembered_AndFinishingOneLeavesTheOthersMarked()
+    {
+        var path = Path.Combine(_dir, "monitor-controls.json");
+        var safety = new MonitorControlSafety(path);
+        safety.BeginProbe(G9);
+        safety.BeginProbe(Dell);  // a hung call on G9, then a first contact with Dell
+        safety.EndProbe(Dell);    // Dell answered; G9 never did
+
+        var restarted = new MonitorControlSafety(path);
+        Assert.True(restarted.IsUnresponsive(G9));
+        Assert.False(restarted.IsUnresponsive(Dell));
+    }
+
+    [Fact]
+    public async Task AStaleHandle_IsReplacedForAnInputSwitchToo()
+    {
+        // After a profile changes the arrangement, the handles from before can be dead.
+        var monitor = new FakeMonitor { Key = G9 };
+        var bus = new FakeBus { Monitors = { monitor } };
+        var controls = Controls(bus);
+        await controls.ReadOneAsync(Display(G9));
+
+        bus.StaleBefore = bus.Enumerations + 1;
+        Assert.Null(await controls.SetInputAsync(Display(G9), 0x11));
+        Assert.Equal(0x11u, monitor.Input);
+    }
+
+    [Fact]
+    public async Task AStaleHandle_IsReplacedForAReadToo()
+    {
+        var monitor = new FakeMonitor { Key = G9 };
+        var bus = new FakeBus { Monitors = { monitor } };
+        var controls = Controls(bus);
+        await controls.ReadOneAsync(Display(G9));
+
+        bus.StaleBefore = bus.Enumerations + 1;
+        Assert.Equal(BrightnessKind.Monitor, (await controls.ReadOneAsync(Display(G9))).Brightness);
+    }
+
+    [Fact]
+    public async Task ABrightnessAppliedHandler_CanCallBackIn()
+    {
+        // Raised outside the lock: a handler setting another monitor must not deadlock.
+        var g9 = new FakeMonitor { Key = G9 };
+        var dell = new FakeMonitor { Key = Dell };
+        var bus = new FakeBus { Monitors = { g9, dell } };
+        var controls = Controls(bus);
+        var done = new TaskCompletionSource();
+        controls.BrightnessApplied += (id, pct) =>
+        {
+            if (id == G9 + "_SN")
+                controls.SetBrightness(Display(Dell), pct);
+            else
+                done.TrySetResult();
+        };
+
+        controls.SetBrightness(Display(G9), 30);
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(30u, dell.Brightness * 100 / dell.Max);
     }
 
     [Fact]
@@ -624,6 +686,70 @@ public class MonitorControlsTests : IDisposable
         var twin1 = a with { Identity = a.Identity with { StableId = "DEL41B9_S1#UID4351" } };
         var twin2 = b with { Identity = b.Identity with { StableId = "DEL41B9_S1#UID4352" } };
         Assert.Null(ProfileMatcher.Find(new MonitorIdentity { StableId = "DEL41B9_S1", DeviceInstanceId = "" }, [twin1, twin2]));
+    }
+
+    [Fact]
+    public void ASettingForOneOfIdenticalTwins_GoesToTheTwinTheProfileDrives()
+    {
+        // #9: two identical panels. The matcher paired the profile's entry with the twin on the
+        // right; the setting follows that pairing, not whichever twin an id lookup finds first.
+        var left = Screen("S1", 4351, 0);
+        var right = Screen("S2", 4352, 2560);
+        var profile = Profile([left], [], []);
+        var action = new MonitorAction { Identity = left.Identity, InputSource = 0x11 };
+        var match = new ProfileMatchResult
+        {
+            ProfileId = profile.Id,
+            Displays = [new DisplayMatchResult { ProfileIdentity = left.Identity, LiveStableId = right.Identity.StableId, Kind = DisplayMatchKind.Match }],
+        };
+
+        Assert.Same(right, ApplyEngine.LiveFor(action, profile, match, [left, right]));
+        // A monitor outside the profile is still found by its id.
+        var outside = new MonitorAction { Identity = right.Identity, BrightnessPercent = 10 };
+        Assert.Same(right, ApplyEngine.LiveFor(outside, profile, match, [left, right]));
+    }
+
+    [Fact]
+    public void TheRollback_DoesNotExpectAMonitorHandedToAnotherInput()
+    {
+        // It may have dropped off the cable; a rollback demanding it back would refuse outright.
+        var a = Screen("S1", 4351, 0);
+        var b = Screen("S2", 4352, 2560);
+        ReplayPath Path(DisplayState d) => new()
+        {
+            SourceAdapter = 7, SourceId = d.Address.SourceId, SourceModeInfoIdx = 0, SourceStatusFlags = 0,
+            TargetAdapter = 7, TargetId = d.Address.TargetId, TargetModeInfoIdx = 1, OutputTechnology = 10,
+            Rotation = 1, Scaling = 1, RefreshNumerator = 60, RefreshDenominator = 1, ScanLineOrdering = 1,
+            TargetAvailable = 1, TargetStatusFlags = 1, Flags = 1, MonitorStableId = d.Identity.StableId,
+        };
+        var rollback = Profile([a, b], [], []) with
+        {
+            Replay = new ReplayPayload { Paths = [Path(a), Path(b)], Modes = [], AdapterPaths = [] },
+        };
+
+        var trimmed = ApplyEngine.Without(rollback, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { b.Identity.StableId })!;
+
+        Assert.Equal([a.Identity.StableId], trimmed.Displays.Select(d => d.Identity.StableId));
+        Assert.Equal([a.Identity.StableId], trimmed.Replay.Paths.Select(p => p.MonitorStableId));
+        Assert.Same(rollback, ApplyEngine.Without(rollback, new HashSet<string>()));
+    }
+
+    [Fact]
+    public void ADamagedMonitorSetting_DoesNotMakeTheProfileFileUnreadable()
+    {
+        var file = Path.Combine(_dir, "profiles.json");
+        var store = new ProfileStore(file);
+        var screen = Screen("S1", 4351, 0);
+        store.Upsert(Profile([screen], [], [new MonitorAction { Identity = screen.Identity, InputSource = 0x11 }]));
+
+        // Someone edits the file by hand and loses an entry's identity.
+        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!;
+        var action = json["profiles"]![0]!["monitorActions"]![0]!.AsObject();
+        action.Remove("identity");
+        File.WriteAllText(file, json.ToJsonString());
+
+        var loaded = new ProfileStore(file).Load().Profiles.Single();
+        Assert.True(loaded.MonitorActions!.Single().IsEmpty);
     }
 
     // ---- Stored profiles ----------------------------------------------------------------------

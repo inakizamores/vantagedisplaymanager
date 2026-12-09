@@ -149,8 +149,9 @@ its own buttons use. No drivers, no admin rights. Each profile can carry, per mo
 A monitor that doesn't take a setting never fails the profile: you get a warning naming it.
 If a monitor shows no slider, turn **DDC/CI** on in its own on-screen menu, and connect it
 directly rather than through a dock, KVM or adapter, which often block it. A monitor that
-stops answering is left alone so it can't hang Vantage; **Settings → Retry monitor controls**
-asks again. Some monitors, LG UltraGear among them, switch inputs through a vendor command
+stops answering is left alone so it can't hang Vantage; **Settings → Brightness sliders →
+Retry** asks again, and turning that setting off keeps Vantage from talking to monitors except
+for a profile's monitor settings. Some monitors, LG UltraGear among them, switch inputs through a vendor command
 Windows can't send; brightness still works on them.
 
 ### Start menu shortcuts
