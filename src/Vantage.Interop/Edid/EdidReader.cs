@@ -19,14 +19,14 @@ public sealed record EdidInfo(
     /// key directly — <c>MonitorIdentityResolver</c> resolves a whole display set into distinct
     /// ids, and that is what lands in <c>MonitorIdentity.StableId</c>.
     /// </summary>
+    public string StableId =>
+        $"{ManufacturerCode}{ProductCode:X4}_{(string.IsNullOrWhiteSpace(SerialText) ? SerialNumber.ToString() : SerialText.Trim())}";
+
     /// <summary>
     /// True when the base block gives no screen size (bytes 21/22 both zero). The EDID spec uses
     /// that for a sink with no fixed panel: projectors, and AV receivers describing themselves.
     /// </summary>
     public bool ScreenSizeUndefined { get; init; }
-
-    public string StableId =>
-        $"{ManufacturerCode}{ProductCode:X4}_{(string.IsNullOrWhiteSpace(SerialText) ? SerialNumber.ToString() : SerialText.Trim())}";
 }
 
 /// <summary>

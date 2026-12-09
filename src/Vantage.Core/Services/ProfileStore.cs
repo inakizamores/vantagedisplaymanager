@@ -324,7 +324,6 @@ public sealed class ProfileStore
 
     public bool Delete(Guid id) => Update(envelope => envelope.Profiles.RemoveAll(p => p.Id == id) > 0);
 
-    /// <summary>Builds a profile from a live snapshot.</summary>
     /// <summary>
     /// The current setup as a profile. Audio-only screens are left out (display and replay
     /// path both) while <see cref="AudioOnlyDisplays.KeepConnected"/> is on: they are kept on
