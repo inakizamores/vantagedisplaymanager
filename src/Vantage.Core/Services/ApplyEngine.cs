@@ -112,9 +112,14 @@ public sealed class ApplyEngine(DisplayService displayService)
             // 2. Skip the CCD replay entirely when the same set of displays is already active —
             //    mode/position differences are reconciled per-display below with a single
             //    desktop transition (fewer flashes than replay-then-reconcile).
+            //    An audio-only screen the profile doesn't list stays on beside it, so it doesn't
+            //    count: replaying without it would switch it off and take its audio away.
             var wantedIds = profile.Displays.Where(d => d.Enabled).Select(d => d.Identity.StableId)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var keptOn = AudioOnlyDisplays.Unmanaged(profile, current).Select(d => d.Identity.StableId)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
             var liveIds = current.Displays.Select(d => d.Identity.StableId)
+                .Where(id => !keptOn.Contains(id))
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             var sameTopology = wantedIds.SetEquals(liveIds);
 
@@ -147,8 +152,13 @@ public sealed class ApplyEngine(DisplayService displayService)
                 }
             }
 
+            // An audio-only screen that is off (switched off by the replay above, by an older
+            // profile or by Windows) goes back on before the modes are reconciled, so it gets
+            // parked in the same transition.
+            var switchedOn = await KeepAudioOnlyOnAsync(profile, Report, ct).ConfigureAwait(false);
+
             // 3. Reconcile per-display modes/positions/primary in one staged desktop transition.
-            var staged = ReconcileModes(profile, Report);
+            var staged = ReconcileModes(profile, Report) || switchedOn;
 
             // 4. Wait for the OS to settle — poll with deadline, never a blind sleep (P2/P7).
             if (!sameTopology || staged)
@@ -364,6 +374,8 @@ public sealed class ApplyEngine(DisplayService displayService)
             }
         }
 
+        staged |= ParkAudioOnly(profile, snapshot, report);
+
         if (!staged)
             return false;
 
@@ -372,6 +384,75 @@ public sealed class ApplyEngine(DisplayService displayService)
             ? "Mode changes committed"
             : $"Mode commit returned {commit}");
         return true;
+    }
+
+    /// <summary>
+    /// Switches connected audio-only screens back on when they are off. Never fails the apply:
+    /// the profile's own displays matter more than the receiver, so problems are only reported.
+    /// </summary>
+    private async Task<bool> KeepAudioOnlyOnAsync(
+        VantageProfile profile, Action<ApplyStepKind, string> report, CancellationToken ct)
+    {
+        if (!AudioOnlyDisplays.KeepConnected)
+            return false;
+
+        // A profile that lists an audio-only screen as off gets its way.
+        var wantedOff = profile.Displays.Where(d => !d.Enabled)
+            .Select(d => MonitorIdentityResolver.BaseId(d.Identity.StableId))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        List<string> names;
+        try
+        {
+            names = AudioOnlyDisplays.AttachInactive(wantedOff, msg => report(ApplyStepKind.ApplyTopology, msg));
+        }
+        catch (CcdException ex)
+        {
+            report(ApplyStepKind.ApplyTopology, $"Could not check audio-only screens: {ex.Message}");
+            return false;
+        }
+        if (names.Count == 0)
+            return false;
+
+        report(ApplyStepKind.ApplyTopology, $"Switched {string.Join(", ", names)} back on (audio-only screen)");
+        // Wait until Windows lists it with a desktop name, so it can be parked right away.
+        await PollUntilAsync(
+            () => displayService.Capture().Displays.Count(d => d.AudioOnly && d.GdiDeviceName is { Length: > 0 }) >= names.Count,
+            TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>Stages audio-only screens at the corner of the profile's desktop. True if anything moved.</summary>
+    private static bool ParkAudioOnly(VantageProfile profile, SystemSnapshot snapshot, Action<ApplyStepKind, string> report)
+    {
+        var parked = AudioOnlyDisplays.Unmanaged(profile, snapshot)
+            .Where(d => d.GdiDeviceName is { Length: > 0 })
+            .OrderBy(d => d.Identity.StableId, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (parked.Count == 0)
+            return false;
+
+        var desktop = profile.Displays.Where(d => d.Enabled).Select(d => (d.PositionX, d.PositionY, d.Width, d.Height));
+        var spots = AudioOnlyDisplays.ParkingSpots(desktop, parked.Select(d => (d.Width, d.Height)));
+        var staged = false;
+        for (var i = 0; i < parked.Count; i++)
+        {
+            var (x, y) = spots[i];
+            var d = parked[i];
+            if (d.PositionX == x && d.PositionY == y)
+                continue;
+            var result = GdiApi.StagePosition(d.GdiDeviceName!, x, y);
+            if (result is DispChangeResult.Successful or DispChangeResult.Restart)
+            {
+                staged = true;
+                report(ApplyStepKind.ApplyModes, $"{d.Identity.FriendlyName}: keeping it on, parked at ({x},{y}) (audio-only screen)");
+            }
+            else
+            {
+                report(ApplyStepKind.ApplyModes, $"{d.Identity.FriendlyName}: could not park it ({result})");
+            }
+        }
+        return staged;
     }
 
     private async Task<bool> WaitForSettleAsync(VantageProfile profile, CancellationToken ct)

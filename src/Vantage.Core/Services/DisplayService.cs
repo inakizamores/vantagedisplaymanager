@@ -122,6 +122,7 @@ public sealed class DisplayService
                 PhysicalWidthMm = edid?.PhysicalWidthMm ?? 0,
                 PhysicalHeightMm = edid?.PhysicalHeightMm ?? 0,
                 OutputBpc = outputBpc,
+                AudioOnly = AudioOnlyDisplays.LooksAudioOnly(friendlyName, edid),
             });
         }
 

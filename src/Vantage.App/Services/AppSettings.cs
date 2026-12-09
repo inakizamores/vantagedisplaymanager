@@ -27,6 +27,11 @@ public sealed class AppSettings
     /// <summary>Closing the window hides to the tray (default) instead of exiting.</summary>
     public bool CloseToTray { get; set; } = true;
 
+    /// <summary>Keeps AV receivers with no screen behind them switched on and out of every
+    /// profile, so their HDMI audio survives profile switches. Core reads the same key
+    /// (<see cref="AudioOnlyDisplays.SettingKey"/>), so the CLI follows it too.</summary>
+    public bool KeepAudioScreensConnected { get; set; } = true;
+
     // Future app-level settings land here; unknown fields in older files are ignored on load.
 
     public static AppSettings Load()

@@ -175,6 +175,7 @@ public partial class MainViewModel : ObservableObject
         StartWithWindows = StartupManager.IsEnabled();
         CheckUpdatesAtStartup = _settings.CheckForUpdatesAtStartup;
         CloseToTray = _settings.CloseToTray;
+        KeepAudioScreensConnected = _settings.KeepAudioScreensConnected;
         _suppressSettingSideEffects = false;
 
         _ = RefreshAsync();
@@ -292,6 +293,18 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _startWithWindows;
     [ObservableProperty] private bool _checkUpdatesAtStartup;
     [ObservableProperty] private bool _closeToTray;
+    [ObservableProperty] private bool _keepAudioScreensConnected;
+    [ObservableProperty] private string _audioScreensText = "None found";
+
+    partial void OnKeepAudioScreensConnectedChanged(bool value)
+    {
+        if (_suppressSettingSideEffects)
+            return;
+        _settings.KeepAudioScreensConnected = value;
+        SaveSettings();
+        // Which profile counts as active depends on it.
+        _ = RefreshAsync();
+    }
 
     partial void OnStartWithWindowsChanged(bool value)
     {
@@ -385,6 +398,11 @@ public partial class MainViewModel : ObservableObject
             await _dispatcher.InvokeAsync(() =>
             {
                 SyncDisplays(snapshot);
+                var audioScreens = snapshot.Displays.Where(d => d.AudioOnly)
+                    .Select(d => d.Identity.FriendlyName ?? d.Identity.StableId).ToList();
+                AudioScreensText = audioScreens.Count > 0
+                    ? "Found: " + string.Join(", ", audioScreens)
+                    : "None switched on right now";
                 SyncProfiles(envelope, snapshot);
                 SyncArchive(archive);
 

@@ -3,6 +3,25 @@
 All notable changes to Vantage Display Manager are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 
+## [1.2.0] — 2026-12-09
+
+### Added
+- **AV receivers used for audio stay on.** Windows counts a receiver on HDMI as a screen, and
+  only plays audio through it while that screen is switched on. Applying a profile saved without
+  it switched it off, and the receiver's audio device disappeared with it. Vantage now recognizes
+  a receiver with nothing plugged into it — its EDID has no screen size and names a receiver —
+  and leaves it out of every profile: applying keeps it on (and switches it back on if something
+  else turned it off), parks it at the bottom-right corner of the desktop, where the cursor can't
+  reach it, and a profile still shows as active while it is on. Saving a profile leaves it out,
+  so no profile needs the receiver powered on. A TV or monitor plugged into the receiver reports
+  its own EDID and is handled like any other display. The new **Keep AV receivers on for audio**
+  switch in Settings turns this off; `vantagectl` follows it too.
+
+### Fixed
+- **The "let Windows pick the modes" fallback works.** When Windows rejected a profile's exact
+  modes, Vantage retried with the layout alone, but sent a flag combination Windows refuses
+  outright, so the retry could never succeed.
+
 ## [1.1.3] — 2026-11-30
 
 ### Fixed

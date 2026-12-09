@@ -147,6 +147,20 @@ public static class GdiApi
         return ChangeDisplaySettingsExW(gdiDeviceName, ref dm, IntPtr.Zero, flags, IntPtr.Zero);
     }
 
+    /// <summary>Stages a move only, leaving the display's mode exactly as it is.</summary>
+    public static DispChangeResult StagePosition(string gdiDeviceName, int posX, int posY)
+    {
+        var dm = DEVMODE.Create();
+        if (!EnumDisplaySettingsExW(gdiDeviceName, ENUM_CURRENT_SETTINGS, ref dm, 0))
+            return DispChangeResult.BadParam;
+
+        dm.dmPositionX = posX;
+        dm.dmPositionY = posY;
+        dm.dmFields = (uint)DmFields.Position;
+        return ChangeDisplaySettingsExW(gdiDeviceName, ref dm, IntPtr.Zero,
+            ChangeDisplaySettingsFlags.UpdateRegistry | ChangeDisplaySettingsFlags.NoReset, IntPtr.Zero);
+    }
+
     /// <summary>Commits all staged changes in one desktop transition.</summary>
     public static DispChangeResult CommitStaged()
         => ChangeDisplaySettingsExW(null, IntPtr.Zero, IntPtr.Zero, ChangeDisplaySettingsFlags.None, IntPtr.Zero);

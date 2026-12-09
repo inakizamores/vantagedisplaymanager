@@ -324,12 +324,28 @@ public sealed class ProfileStore
 
     public bool Delete(Guid id) => Update(envelope => envelope.Profiles.RemoveAll(p => p.Id == id) > 0);
 
-    /// <summary>Builds a profile from a live snapshot.</summary>
-    public static VantageProfile FromSnapshot(SystemSnapshot snapshot, string name) => new()
+    /// <summary>
+    /// The current setup as a profile. Audio-only screens are left out (display and replay
+    /// path both) while <see cref="AudioOnlyDisplays.KeepConnected"/> is on: they are kept on
+    /// beside every profile, so none should need the receiver powered on to apply.
+    /// </summary>
+    public static VantageProfile FromSnapshot(SystemSnapshot snapshot, string name)
+    {
+        var audioOnly = AudioOnlyDisplays.KeepConnected
+            ? snapshot.Displays.Where(d => d.AudioOnly).Select(d => d.Identity.StableId)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Never leave a profile empty: if only audio-only screens are on, keep them.
+        if (audioOnly.Count == snapshot.Displays.Count)
+            audioOnly.Clear();
+        return FromSnapshot(snapshot, name, audioOnly);
+    }
+
+    private static VantageProfile FromSnapshot(SystemSnapshot snapshot, string name, HashSet<string> leaveOut) => new()
     {
         Id = Guid.NewGuid(),
         Name = name,
-        Displays = snapshot.Displays.Select(d => new ProfileDisplay
+        Displays = snapshot.Displays.Where(d => !leaveOut.Contains(d.Identity.StableId)).Select(d => new ProfileDisplay
         {
             Identity = d.Identity,
             Enabled = true,
@@ -345,6 +361,6 @@ public sealed class ProfileStore
             SdrWhiteLevelNits = d.Hdr is { Enabled: true, SdrWhiteLevelNits: not null } ? d.Hdr.SdrWhiteLevelNits : null,
             ColorDepthBpc = d.OutputBpc,
         }).ToList(),
-        Replay = snapshot.Replay,
+        Replay = AudioOnlyDisplays.Without(snapshot.Replay, leaveOut),
     };
 }
