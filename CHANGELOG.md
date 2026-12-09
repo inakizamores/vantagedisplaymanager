@@ -3,6 +3,14 @@
 All notable changes to Vantage Display Manager are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 
+## [1.2.1] — 2026-12-09
+
+### Changed
+- **An AV receiver kept on for audio says so.** In the display list it showed as an ordinary
+  monitor. Its card now carries a speaker icon and an **Audio only** badge, reads "Kept on for
+  HDMI audio · not part of any profile", and explains the rest on hover. The **Arrange** editor
+  leaves it out too: whatever layout is applied, Vantage parks it at the corner by itself.
+
 ## [1.2.0] — 2026-12-09
 
 ### Added

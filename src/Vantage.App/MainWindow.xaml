@@ -81,7 +81,13 @@
                 <ItemsControl ItemsSource="{Binding Displays}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="{x:Type vm:DisplayItemViewModel}">
-                            <ui:CardControl Margin="0,0,0,8" Icon="{ui:SymbolIcon Desktop24}">
+                            <ui:CardControl
+                                Margin="0,0,0,8"
+                                ToolTipService.IsEnabled="{Binding IsAudioOnly}"
+                                ToolTip="An AV receiver with no screen behind it: Windows only plays its HDMI audio while it is switched on as a display. Vantage keeps it on, leaves it out of every profile, and parks it where the cursor can't reach. Settings → Keep AV receivers on for audio">
+                                <ui:CardControl.Icon>
+                                    <ui:SymbolIcon Symbol="{Binding IconSymbol}" />
+                                </ui:CardControl.Icon>
                                 <ui:CardControl.Header>
                                     <StackPanel>
                                         <StackPanel Orientation="Horizontal">
