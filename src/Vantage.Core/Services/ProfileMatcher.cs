@@ -85,8 +85,11 @@ public static class ProfileMatcher
 
         var claimed = assignment.Where(a => a is not null).Select(a => a!.Identity.StableId)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // An audio-only screen the profile doesn't list is kept on beside every profile, so it
+        // never makes one look inactive.
+        var keepAudioOnly = AudioOnlyDisplays.KeepConnected;
         var unexpected = snapshot.Displays
-            .Where(d => !claimed.Contains(d.Identity.StableId))
+            .Where(d => !claimed.Contains(d.Identity.StableId) && !(keepAudioOnly && d.AudioOnly))
             .Select(d => d.Identity.StableId)
             .ToList();
 

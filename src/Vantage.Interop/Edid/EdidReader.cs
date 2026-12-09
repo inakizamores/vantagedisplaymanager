@@ -19,6 +19,12 @@ public sealed record EdidInfo(
     /// key directly — <c>MonitorIdentityResolver</c> resolves a whole display set into distinct
     /// ids, and that is what lands in <c>MonitorIdentity.StableId</c>.
     /// </summary>
+    /// <summary>
+    /// True when the base block gives no screen size (bytes 21/22 both zero). The EDID spec uses
+    /// that for a sink with no fixed panel: projectors, and AV receivers describing themselves.
+    /// </summary>
+    public bool ScreenSizeUndefined { get; init; }
+
     public string StableId =>
         $"{ManufacturerCode}{ProductCode:X4}_{(string.IsNullOrWhiteSpace(SerialText) ? SerialNumber.ToString() : SerialText.Trim())}";
 }
@@ -91,6 +97,7 @@ public static class EdidReader
         var serial = (uint)(edid[12] | (edid[13] << 8) | (edid[14] << 16) | (edid[15] << 24));
 
         // Physical size in cm at bytes 21/22; detailed timing block carries mm fallback.
+        var screenSizeUndefined = edid[21] == 0 && edid[22] == 0;
         var widthMm = edid[21] * 10;
         var heightMm = edid[22] * 10;
 
@@ -119,7 +126,10 @@ public static class EdidReader
             }
         }
 
-        return new EdidInfo(new string(mfr), productCode, serial, serialText, displayName, widthMm, heightMm);
+        return new EdidInfo(new string(mfr), productCode, serial, serialText, displayName, widthMm, heightMm)
+        {
+            ScreenSizeUndefined = screenSizeUndefined,
+        };
     }
 
     private static string ReadDescriptorText(ReadOnlySpan<byte> block)

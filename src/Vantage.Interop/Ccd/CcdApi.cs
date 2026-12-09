@@ -71,10 +71,23 @@ public static class CcdApi
         return NativeMethods.SetDisplayConfig((uint)paths.Length, paths, (uint)modes.Length, modes, flags);
     }
 
-    /// <summary>Fallback: supply only the topology and let Windows pick the modes.</summary>
+    /// <summary>
+    /// Fallback: supply only the topology and let Windows pick the modes. With no mode table,
+    /// no path may point into one, and SDC_ALLOW_CHANGES is only valid with a supplied config —
+    /// combined with SDC_TOPOLOGY_SUPPLIED it makes every call fail with ERROR_INVALID_PARAMETER.
+    /// </summary>
     public static int ApplyTopologyOnly(DISPLAYCONFIG_PATH_INFO[] paths)
-        => NativeMethods.SetDisplayConfig((uint)paths.Length, paths, 0, null,
-            SetDisplayConfigFlags.Apply | SetDisplayConfigFlags.TopologySupplied | SetDisplayConfigFlags.AllowChanges);
+    {
+        var bare = new DISPLAYCONFIG_PATH_INFO[paths.Length];
+        for (var i = 0; i < paths.Length; i++)
+        {
+            bare[i] = paths[i];
+            bare[i].SourceInfo.ModeInfoIdx = DISPLAYCONFIG_PATH_SOURCE_INFO.PATH_MODE_IDX_INVALID;
+            bare[i].TargetInfo.ModeInfoIdx = DISPLAYCONFIG_PATH_SOURCE_INFO.PATH_MODE_IDX_INVALID;
+        }
+        return NativeMethods.SetDisplayConfig((uint)bare.Length, bare, 0, null,
+            SetDisplayConfigFlags.Apply | SetDisplayConfigFlags.TopologySupplied);
+    }
 
     private static DISPLAYCONFIG_DEVICE_INFO_HEADER Header<T>(DISPLAYCONFIG_DEVICE_INFO_TYPE type, LUID adapterId, uint id)
         where T : struct

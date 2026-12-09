@@ -414,6 +414,25 @@
                     <ui:ToggleSwitch IsChecked="{Binding CloseToTray, Mode=TwoWay}" />
                 </ui:CardControl>
 
+                <ui:CardControl Margin="0,0,0,8" Icon="{ui:SymbolIcon Speaker224}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <ui:TextBlock FontTypography="BodyStrong" Text="Keep AV receivers on for audio" />
+                            <TextBlock
+                                Text="An AV receiver with no screen behind it only plays HDMI audio while Windows has it switched on as a display. Vantage keeps it on, out of every profile, and parked out of the cursor's reach. Off treats it like any other display"
+                                FontSize="12"
+                                TextWrapping="Wrap"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                            <TextBlock
+                                Text="{Binding AudioScreensText}"
+                                FontSize="12"
+                                Margin="0,4,0,0"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ui:ToggleSwitch IsChecked="{Binding KeepAudioScreensConnected, Mode=TwoWay}" />
+                </ui:CardControl>
+
                 <ui:CardControl Margin="0,0,0,8" Icon="{ui:SymbolIcon Folder24}">
                     <ui:CardControl.Header>
                         <StackPanel>
