@@ -16,6 +16,7 @@ public enum ApplyStepKind
     ApplyHdr,
     ApplyColorDepth,
     ApplySdrWhiteLevel,
+    MonitorSettings,
     Verify,
     AutoRevert,
 }
@@ -44,7 +45,8 @@ public sealed record ApplyReport
 /// configuration back automatically; SOFT failures (HDR/DPI didn't verify) keep the
 /// new configuration and surface warnings.
 /// </summary>
-public sealed class ApplyEngine(DisplayService displayService)
+/// <param name="monitorControls">For a profile's monitor settings (DDC/CI). Null: those are skipped.</param>
+public sealed class ApplyEngine(DisplayService displayService, MonitorControls? monitorControls = null)
 {
     private static readonly TimeSpan SettleTimeout = TimeSpan.FromSeconds(10);
 
@@ -107,6 +109,17 @@ public sealed class ApplyEngine(DisplayService displayService)
             var switchingOn = before.SwitchedOff.Select(Name).ToList();
             if (switchingOn.Count > 0)
                 Report(ApplyStepKind.ApplyTopology, $"Switching on {string.Join(", ", switchingOn)} (connected but off)");
+
+            // Monitor settings for monitors this profile takes off the desktop go first: DDC/CI
+            // only reaches a monitor while it is on the desktop. That is how an input switch hands
+            // a shared monitor to another computer before Windows lets go of it (issue #19).
+            var monitorWarnings = new List<string>();
+            var actions = allowRollback && monitorControls is not null
+                ? profile.MonitorActions?.Where(a => !a.IsEmpty).ToList() ?? []
+                : [];
+            var (leaving, arriving) = PlanMonitorActions(profile, actions, before, current);
+            foreach (var (action, live) in leaving)
+                await ApplyMonitorActionAsync(action, live, Report, monitorWarnings).ConfigureAwait(false);
 
             // Looked at now, before anything moves: for a few hundred milliseconds around a mode
             // change the driver reports plain RGB no matter what it has stored.
@@ -227,6 +240,18 @@ public sealed class ApplyEngine(DisplayService displayService)
 
             if (hardProblems.Count == 0)
             {
+                // Monitor settings for the monitors the profile keeps on, now that they are on.
+                // Never a reason to roll back: the arrangement is right, these are extras.
+                foreach (var action in arriving)
+                {
+                    if (ProfileMatcher.Find(action.Identity, final.Displays) is { } live)
+                        await ApplyMonitorActionAsync(action, live, Report, monitorWarnings).ConfigureAwait(false);
+                    else
+                        // Already showing another input or unplugged: nothing to reach, nothing wrong.
+                        Report(ApplyStepKind.MonitorSettings, $"{Name(action.Identity)} isn't on the desktop; its monitor settings were skipped");
+                }
+                warnings.AddRange(monitorWarnings);
+
                 Report(ApplyStepKind.Verify, warnings.Count == 0
                     ? "Profile is now active"
                     : $"Profile applied with {warnings.Count} warning(s)");
@@ -325,6 +350,53 @@ public sealed class ApplyEngine(DisplayService displayService)
     }
 
     private static string Name(MonitorIdentity identity) => identity.FriendlyName ?? identity.StableId;
+
+    /// <summary>
+    /// Splits a profile's monitor settings into those sent before the arrangement changes — for
+    /// monitors on the desktop now that the profile won't keep on, which DDC/CI can only reach
+    /// while they are still there — and those sent after, for monitors the profile keeps or
+    /// switches on (and monitors not connected now, which are looked for again afterwards).
+    /// </summary>
+    internal static (List<(MonitorAction Action, DisplayState Live)> Before, List<MonitorAction> After) PlanMonitorActions(
+        VantageProfile profile, IReadOnlyList<MonitorAction> actions, ProfileMatchResult match, SystemSnapshot current)
+    {
+        var keptLive = Enumerable.Range(0, Math.Min(profile.Displays.Count, match.Displays.Count))
+            .Where(i => profile.Displays[i].Enabled && match.Displays[i].LiveStableId is not null)
+            .Select(i => match.Displays[i].LiveStableId!)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var before = new List<(MonitorAction, DisplayState)>();
+        var after = new List<MonitorAction>();
+        foreach (var action in actions)
+        {
+            if (ProfileMatcher.Find(action.Identity, current.Displays) is { } live && !keptLive.Contains(live.Identity.StableId))
+                before.Add((action, live));
+            else
+                after.Add(action);
+        }
+        return (before, after);
+    }
+
+    /// <summary>Brightness, then input — an input switch may take the monitor out of reach.</summary>
+    private async Task ApplyMonitorActionAsync(
+        MonitorAction action, DisplayState live, Action<ApplyStepKind, string> report, List<string> warnings)
+    {
+        var name = Name(live.Identity);
+        if (action.BrightnessPercent is { } pct)
+        {
+            if (await monitorControls!.SetBrightnessAsync(live, pct, monitorOnly: true).ConfigureAwait(false))
+                report(ApplyStepKind.MonitorSettings, $"{name}: brightness set to {pct}%");
+            else
+                warnings.Add($"{name}: brightness could not be set to {pct}% over DDC/CI");
+        }
+        if (action.InputSource is { } input)
+        {
+            var problem = await monitorControls!.SetInputAsync(live, input).ConfigureAwait(false);
+            if (problem is null)
+                report(ApplyStepKind.MonitorSettings, $"{name}: switched to {VcpCapabilities.InputName(input)}");
+            else
+                warnings.Add($"{name}: could not switch to {VcpCapabilities.InputName(input)} — {problem}");
+        }
+    }
 
     /// <summary>What to tell someone whose profile needs a monitor Windows can't see at all.</summary>
     internal static string MissingMessage(IReadOnlyList<string> names) =>

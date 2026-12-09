@@ -51,3 +51,19 @@ public sealed class EmptyToNullConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
         => throw new NotSupportedException();
 }
+
+/// <summary>
+/// Mouse wheel over a brightness slider: 5% a notch, the way the Windows flyout and Twinkle
+/// Tray do it. Handled so the page doesn't scroll at the same time.
+/// </summary>
+public static class BrightnessWheel
+{
+    public static void Handle(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Slider slider)
+            return;
+        var step = e.Delta > 0 ? 5 : -5;
+        slider.Value = Math.Clamp(Math.Round((slider.Value + step) / 5) * 5, slider.Minimum, slider.Maximum);
+        e.Handled = true;
+    }
+}

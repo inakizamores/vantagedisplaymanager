@@ -7,6 +7,10 @@
     <InternalsVisibleTo Include="Vantage.Core.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Laptop panel brightness (WMI root\wmi). Microsoft's own managed package; no native binaries. -->
+    <PackageReference Include="System.Management" Version="8.0.0" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Vantage.Interop\Vantage.Interop.csproj" />
   </ItemGroup>
 </Project>

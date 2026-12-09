@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
-using System.Windows.Threading;
 using Vantage.App.ViewModels;
 
 namespace Vantage.App;
@@ -51,6 +50,8 @@ public partial class MainWindow : Window
         e.Cancel = true;
         Hide();
     }
+
+    private void OnBrightnessWheel(object sender, System.Windows.Input.MouseWheelEventArgs e) => BrightnessWheel.Handle(sender, e);
 
     /// <summary>
     /// Re-syncs the DWM dark-title-bar flag with the current app theme. Called at first

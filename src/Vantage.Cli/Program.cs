@@ -56,6 +56,10 @@ internal static class Program
                     return await Hdr(displayService, args.Skip(1).ToArray());
                 case "modes":
                     return Modes(displayService, args.Skip(1).ToArray());
+                case "brightness":
+                    return await Brightness(displayService, args.Skip(1).ToArray(), json);
+                case "input":
+                    return await Input(displayService, args.Skip(1).ToArray());
                 case "snapshot":
                     // Full SystemSnapshot dump — used to record test fixtures and for diagnostics.
                     Console.WriteLine(JsonSerializer.Serialize(displayService.Capture(includeInactive: true), JsonOut));
@@ -91,6 +95,11 @@ internal static class Program
               vantagectl restore <folder>[/<name>]  Bring back a whole folder, or one profile
               vantagectl hdr <on|off> [display#]    Toggle HDR (all HDR-capable displays, or one)
               vantagectl modes [display#]           List supported resolutions/refresh rates
+              vantagectl brightness [display#|all] [0-100]
+                                                    Show brightness, or set it on one display or all.
+                                                    DDC/CI for monitors; SDR content level in HDR
+              vantagectl input <display#> [input]   Show a monitor's input, or switch it over DDC/CI
+                                                    (hdmi1, hdmi2, dp1, dp2, usbc, or a value like 0x11)
               vantagectl variant <name> --display <n> [--res WxH] [--hz N] [--hdr on|off]
                                                     Create a profile from the current setup with
                                                     a different mode/HDR on one display
@@ -216,7 +225,7 @@ internal static class Program
             return 2;
         }
 
-        var engine = new ApplyEngine(displayService);
+        var engine = new ApplyEngine(displayService, MonitorControls.Shared);
         // Stamp each step so the time actually goes somewhere visible: most of an apply is the
         // display re-training, and this shows which step is doing the waiting.
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -462,6 +471,119 @@ internal static class Program
         return 0;
     }
 
+    private static async Task<int> Brightness(DisplayService displayService, string[] args, bool json)
+    {
+        // brightness | brightness <display#> | brightness <display#|all> <0-100>
+        int? index = args.Length > 0 && int.TryParse(args[0], out var i) ? i : null;
+        if (args.Length > 0 && index is null && !args[0].Equals("all", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.Error.WriteLine("usage: vantagectl brightness [display#|all] [0-100]");
+            return 1;
+        }
+        int? value = args.Length > 1 && int.TryParse(args[1].TrimEnd('%'), out var v) ? v : null;
+        if (args.Length > 1 && value is null || value is < 0 or > 100)
+        {
+            Console.Error.WriteLine("Brightness is a percentage, 0-100.");
+            return 1;
+        }
+
+        var snapshot = displayService.Capture();
+        var targets = snapshot.Displays.Select((d, n) => (d, n))
+            .Where(x => index is null || x.n == index)
+            .Where(x => !(x.d.AudioOnly && AudioOnlyDisplays.KeepConnected))
+            .ToList();
+        if (targets.Count == 0)
+        {
+            Console.Error.WriteLine("No such display. See: vantagectl list");
+            return 2;
+        }
+
+        var controls = MonitorControls.Shared;
+        if (value is { } pct)
+        {
+            var failed = 0;
+            foreach (var (d, n) in targets)
+            {
+                var state = await controls.ReadOneAsync(d);
+                if (state.Brightness == BrightnessKind.None)
+                {
+                    Console.WriteLine($"  [{n}] {state.Name}: no brightness control ({state.Note})");
+                    failed++;
+                    continue;
+                }
+                var ok = await controls.SetBrightnessAsync(d, pct);
+                Console.WriteLine($"  [{n}] {state.Name}: {(ok ? $"set to {pct}%" : "not confirmed")}{Describe(state.Brightness)}");
+                if (!ok) failed++;
+            }
+            return failed == 0 ? 0 : 3;
+        }
+
+        var states = new List<MonitorControlState>();
+        foreach (var (d, _) in targets)
+            states.Add(await controls.ReadOneAsync(d));
+        if (json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(states, JsonOut));
+            return 0;
+        }
+        foreach (var ((_, n), state) in targets.Zip(states))
+            Console.WriteLine(state.BrightnessPercent is { } b
+                ? $"  [{n}] {state.Name}: {b}%{Describe(state.Brightness)}"
+                : $"  [{n}] {state.Name}: no brightness control ({state.Note})");
+        return 0;
+
+        static string Describe(BrightnessKind kind) => kind switch
+        {
+            BrightnessKind.SdrContent => " (SDR content brightness, display is in HDR)",
+            BrightnessKind.Panel => " (built-in display)",
+            _ => "",
+        };
+    }
+
+    private static async Task<int> Input(DisplayService displayService, string[] args)
+    {
+        if (args.Length == 0 || !int.TryParse(args[0], out var index))
+        {
+            Console.Error.WriteLine("usage: vantagectl input <display#> [hdmi1|hdmi2|dp1|dp2|usbc|0x..]");
+            return 1;
+        }
+        var snapshot = displayService.Capture();
+        if (index < 0 || index >= snapshot.Displays.Count)
+        {
+            Console.Error.WriteLine("No such display. See: vantagectl list");
+            return 2;
+        }
+        var display = snapshot.Displays[index];
+        var controls = MonitorControls.Shared;
+
+        if (args.Length == 1)
+        {
+            var state = await controls.ReadOneAsync(display, askForInputs: true);
+            if (!state.CanSwitchInput)
+            {
+                Console.WriteLine($"  {state.Name}: not reachable over DDC/CI ({state.Note})");
+                return 3;
+            }
+            Console.WriteLine($"  {state.Name}: reports input {(state.CurrentInput is { } c ? $"{VcpCapabilities.InputName(c)} (0x{c:X2})" : "unknown")}" +
+                              " — many monitors report this wrongly");
+            Console.WriteLine(state.ListedInputs.Count > 0
+                ? $"  It lists: {string.Join(", ", state.ListedInputs.Select(x => $"{VcpCapabilities.InputName(x)} (0x{x:X2})"))}"
+                : "  It doesn't list its inputs; the standard ones are hdmi1 (0x11), hdmi2 (0x12), dp1 (0x0F), dp2 (0x10), usbc (0x1B)");
+            return 0;
+        }
+
+        if (VcpCapabilities.ParseInput(args[1]) is not { } input)
+        {
+            Console.Error.WriteLine($"'{args[1]}' isn't an input. Use hdmi1, hdmi2, dp1, dp2, usbc, or a value like 0x11.");
+            return 1;
+        }
+        var problem = await controls.SetInputAsync(display, input);
+        Console.WriteLine(problem is null
+            ? $"  {display.Identity.FriendlyName}: switched to {VcpCapabilities.InputName(input)}"
+            : $"  {display.Identity.FriendlyName}: could not switch to {VcpCapabilities.InputName(input)} — {problem}");
+        return problem is null ? 0 : 3;
+    }
+
     private static async Task<int> Hdr(DisplayService displayService, string[] args)
     {
         if (args.Length == 0 || args[0] is not ("on" or "off"))
@@ -484,7 +606,7 @@ internal static class Program
         }
 
         // Reuse the engine's verified HDR path by building a minimal single-purpose profile.
-        var engine = new ApplyEngine(displayService);
+        var engine = new ApplyEngine(displayService, MonitorControls.Shared);
         var pseudo = new VantageProfile
         {
             Id = Guid.NewGuid(),

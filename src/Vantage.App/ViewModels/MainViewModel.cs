@@ -21,6 +21,17 @@ public partial class DisplayItemViewModel : ObservableObject
 
     public string StableId { get; private set; } = "";
 
+    /// <summary>The display as last captured — what brightness changes are sent to.</summary>
+    internal DisplayState State { get; private set; } = null!;
+
+    private bool _suppressBrightness;
+    private DateTime _lastBrightnessTouch = DateTime.MinValue;
+
+    /// <summary>A brightness slider is shown (DDC/CI, SDR content level in HDR, or a laptop panel).</summary>
+    [ObservableProperty] private bool _brightnessAvailable;
+    [ObservableProperty] private int _brightness;
+    [ObservableProperty] private string _brightnessTooltip = "";
+
     [ObservableProperty] private string _name = "";
     [ObservableProperty] private string _modeText = "";
     [ObservableProperty] private string _detailText = "";
@@ -40,6 +51,7 @@ public partial class DisplayItemViewModel : ObservableObject
     public void Update(DisplayState d, string? qualifier)
     {
         StableId = d.Identity.StableId;
+        State = d;
         Name = (d.Identity.FriendlyName ?? d.Identity.StableId) + (qualifier is null ? "" : $" ({qualifier})");
         IsPrimary = d.IsPrimary;
         BadgeText = d.IsPrimary ? "Primary" : "";
@@ -69,6 +81,33 @@ public partial class DisplayItemViewModel : ObservableObject
         _suppressHdrToggle = true;
         HdrOn = d.Hdr.Enabled;
         _suppressHdrToggle = false;
+    }
+
+    partial void OnBrightnessChanged(int value)
+    {
+        if (_suppressBrightness || !BrightnessAvailable)
+            return;
+        _lastBrightnessTouch = DateTime.UtcNow;
+        MonitorControls.Shared.SetBrightness(State, value);
+    }
+
+    /// <summary>Shows what <see cref="MonitorControls"/> read, unless the user is mid-drag.</summary>
+    internal void ApplyControls(MonitorControlState controls)
+    {
+        BrightnessAvailable = !IsAudioOnly && controls.Brightness != BrightnessKind.None;
+        BrightnessTooltip = controls.Brightness switch
+        {
+            BrightnessKind.Monitor => "Monitor brightness, over DDC/CI",
+            BrightnessKind.SdrContent => "SDR content brightness — this display is in HDR, where Windows sets how bright desktop and SDR apps look",
+            BrightnessKind.Panel => "Built-in display brightness",
+            _ => controls.Note ?? "",
+        };
+        if (controls.BrightnessPercent is { } pct && DateTime.UtcNow - _lastBrightnessTouch > TimeSpan.FromSeconds(3))
+        {
+            _suppressBrightness = true;
+            Brightness = pct;
+            _suppressBrightness = false;
+        }
     }
 
     partial void OnHdrOnChanged(bool value)
@@ -115,6 +154,8 @@ public partial class ProfileItemViewModel(VantageProfile profile) : ObservableOb
     [ObservableProperty] private string _switchesOnText = "";
     /// <summary>Explains why the profile can't be applied, or what applying it will switch on.</summary>
     [ObservableProperty] private string _availabilityTooltip = "";
+    /// <summary>Short label for the profile's monitor settings ("HDMI 1 · 40%"); empty when it has none.</summary>
+    [ObservableProperty] private string _monitorSettingsText = "";
 
     public void Update(VantageProfile profile, ProfileMatchResult match)
     {
@@ -125,6 +166,18 @@ public partial class ProfileItemViewModel(VantageProfile profile) : ObservableOb
 
         var off = match.SwitchedOff.Select(DisplayName).Distinct().ToList();
         var missing = match.Missing.Select(DisplayName).Distinct().ToList();
+        var actions = profile.MonitorActions?.Where(a => !a.IsEmpty).ToList() ?? [];
+        MonitorSettingsText = actions.Count switch
+        {
+            0 => "",
+            1 => string.Join(" · ", new[]
+            {
+                actions[0].InputSource is { } input ? VcpCapabilities.InputName(input) : null,
+                actions[0].BrightnessPercent is { } pct ? $"{pct}%" : null,
+            }.Where(x => x is not null)),
+            var n => $"{n} monitors",
+        };
+
         SwitchesOnText = match.IsPossible && off.Count > 0
             ? off.Count == 1 ? $"Switches on {off[0]}" : $"Switches on {off.Count} screens"
             : "";
@@ -433,6 +486,7 @@ public partial class MainViewModel : ObservableObject
             await _dispatcher.InvokeAsync(() =>
             {
                 SyncDisplays(snapshot);
+                _ = LoadMonitorControlsAsync(snapshot);
                 var audioScreens = snapshot.Displays.Where(d => d.AudioOnly)
                     .Select(d => d.Identity.FriendlyName ?? d.Identity.StableId).ToList();
                 AudioScreensText = audioScreens.Count > 0
@@ -451,6 +505,42 @@ public partial class MainViewModel : ObservableObject
         {
             ShowStatus("Refresh failed", ex.Message, Wpf.Ui.Controls.InfoBarSeverity.Error);
         }
+    }
+
+    private int _controlsGeneration;
+
+    /// <summary>Brightness for every display, read in the background (DDC/CI is slow).</summary>
+    private async Task LoadMonitorControlsAsync(SystemSnapshot snapshot)
+    {
+        var generation = ++_controlsGeneration;
+        try
+        {
+            var controls = await MonitorControls.Shared.ReadAsync(snapshot);
+            await _dispatcher.InvokeAsync(() =>
+            {
+                if (generation != _controlsGeneration)
+                    return;
+                foreach (var c in controls)
+                    Displays.FirstOrDefault(d => string.Equals(d.StableId, c.StableId, StringComparison.OrdinalIgnoreCase))?.ApplyControls(c);
+                HasBrightnessControls = Displays.Any(d => d.BrightnessAvailable);
+            });
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error(nameof(MainViewModel), ex, "Reading monitor controls failed");
+        }
+    }
+
+    /// <summary>At least one display has a brightness slider (the tray menu shows a section for them).</summary>
+    [ObservableProperty] private bool _hasBrightnessControls;
+
+    /// <summary>Settings: forget monitors that stopped answering DDC/CI and look again.</summary>
+    [RelayCommand]
+    private async Task RetryMonitorControlsAsync()
+    {
+        MonitorControls.Shared.Retry();
+        await RefreshAsync();
+        ShowStatus("Monitor controls", "Every monitor will be asked again over DDC/CI.", Wpf.Ui.Controls.InfoBarSeverity.Informational);
     }
 
     private void SyncDisplays(SystemSnapshot snapshot)
@@ -722,6 +812,48 @@ public partial class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             ShowStatus("Could not update the shortcut", ex.Message, Wpf.Ui.Controls.InfoBarSeverity.Error);
+        }
+    }
+
+    // --- Monitor settings (DDC/CI) ---
+
+    [RelayCommand]
+    private async Task EditMonitorSettingsAsync(ProfileItemViewModel item)
+    {
+        if (IsBusy)
+            return;
+        try
+        {
+            var snapshot = await Task.Run(() => _displayService.Capture(includeInactive: true));
+            var dialog = new MonitorSettingsWindow(item.Profile, snapshot)
+            {
+                Owner = System.Windows.Application.Current.MainWindow,
+            };
+            if (dialog.ShowDialog() != true)
+                return;
+
+            var actions = dialog.Actions;
+            // Change only this field of the stored profile, so nothing else saved since the
+            // card was drawn (by the CLI, say) is overwritten.
+            _store.Update(envelope =>
+            {
+                var idx = envelope.Profiles.FindIndex(p => p.Id == item.Id);
+                if (idx < 0)
+                    return false;
+                envelope.Profiles[idx].MonitorActions = actions.Count > 0 ? actions : null;
+                envelope.Profiles[idx].UpdatedAt = DateTimeOffset.Now;
+                return true;
+            });
+            ShowStatus("Monitor settings saved",
+                actions.Count == 0
+                    ? $"'{item.Name}' leaves monitor settings alone."
+                    : $"'{item.Name}' sets them each time it is applied.",
+                Wpf.Ui.Controls.InfoBarSeverity.Success);
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            ShowStatus("Could not save monitor settings", ex.Message, Wpf.Ui.Controls.InfoBarSeverity.Error);
         }
     }
 

@@ -111,10 +111,42 @@
                                             Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
                                     </StackPanel>
                                 </ui:CardControl.Header>
-                                <ui:ToggleSwitch
-                                    Content="HDR"
-                                    IsChecked="{Binding HdrOn, Mode=TwoWay}"
-                                    Visibility="{Binding HdrSupported, Converter={StaticResource BoolToVis}}" />
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <!-- Brightness: DDC/CI for monitors, SDR content level in HDR,
+                                         Windows' own control for a laptop panel. Writes are
+                                         coalesced in MonitorControls, so dragging is safe. -->
+                                    <StackPanel
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Center"
+                                        Margin="0,0,20,0"
+                                        ToolTip="{Binding BrightnessTooltip}"
+                                        Visibility="{Binding BrightnessAvailable, Converter={StaticResource BoolToVis}}">
+                                        <ui:SymbolIcon Symbol="BrightnessHigh24" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <Slider
+                                            Width="140"
+                                            VerticalAlignment="Center"
+                                            Minimum="0"
+                                            Maximum="100"
+                                            SmallChange="1"
+                                            LargeChange="10"
+                                            IsSnapToTickEnabled="True"
+                                            TickFrequency="1"
+                                            AutomationProperties.Name="Brightness"
+                                            PreviewMouseWheel="OnBrightnessWheel"
+                                            Value="{Binding Brightness, Mode=TwoWay}" />
+                                        <TextBlock
+                                            Width="36"
+                                            Margin="8,0,0,0"
+                                            VerticalAlignment="Center"
+                                            TextAlignment="Right"
+                                            Text="{Binding Brightness, StringFormat={}{0}%}"
+                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <ui:ToggleSwitch
+                                        Content="HDR"
+                                        IsChecked="{Binding HdrOn, Mode=TwoWay}"
+                                        Visibility="{Binding HdrSupported, Converter={StaticResource BoolToVis}}" />
+                                </StackPanel>
                             </ui:CardControl>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -262,6 +294,15 @@
                                         Content="{Binding ShortcutText}"
                                         ToolTip="{Binding ShortcutTooltip}"
                                         Command="{Binding DataContext.CreateShortcutCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding}" />
+                                    <ui:Button
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Stretch"
+                                        Appearance="Secondary"
+                                        Icon="{ui:SymbolIcon BrightnessHigh24}"
+                                        Content="{Binding MonitorSettingsText}"
+                                        ToolTip="Monitor settings this profile sends when applied: brightness, input source (DDC/CI)"
+                                        Command="{Binding DataContext.EditMonitorSettingsCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                         CommandParameter="{Binding}" />
                                     <ui:Button
                                         Margin="8,0,0,0"
@@ -457,6 +498,25 @@
                         </StackPanel>
                     </ui:CardControl.Header>
                     <ui:ToggleSwitch IsChecked="{Binding KeepAudioScreensConnected, Mode=TwoWay}" />
+                </ui:CardControl>
+
+                <ui:CardControl Margin="0,0,0,8" Icon="{ui:SymbolIcon BrightnessHigh24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <ui:TextBlock FontTypography="BodyStrong" Text="Retry monitor controls" />
+                            <TextBlock
+                                Text="Brightness and input switching talk to monitors over DDC/CI. A monitor that stops answering is left alone so it can't hang Vantage — this asks every monitor again, for example after turning DDC/CI on in its menu"
+                                FontSize="12"
+                                TextWrapping="Wrap"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ui:Button
+                        VerticalAlignment="Stretch"
+                        Appearance="Secondary"
+                        Icon="{ui:SymbolIcon ArrowClockwise24}"
+                        Content="Retry"
+                        Command="{Binding RetryMonitorControlsCommand}" />
                 </ui:CardControl>
 
                 <ui:CardControl Margin="0,0,0,8" Icon="{ui:SymbolIcon Folder24}">

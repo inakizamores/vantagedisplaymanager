@@ -132,7 +132,7 @@ internal static class Program
                 return 2;
             }
 
-            var report = new ApplyEngine(new DisplayService()).ApplyAsync(profile).GetAwaiter().GetResult();
+            var report = new ApplyEngine(new DisplayService(), MonitorControls.Shared).ApplyAsync(profile).GetAwaiter().GetResult();
             if (report.Succeeded)
                 return 0;
 

@@ -34,6 +34,25 @@ public sealed record VantageProfile
     public List<string>? ShortcutPaths { get; set; }
     public required List<ProfileDisplay> Displays { get; init; }
     public required ReplayPayload Replay { get; init; }
+    /// <summary>
+    /// Monitor settings sent over DDC/CI when the profile is applied — brightness, input source.
+    /// May name monitors the profile switches off (an input switch has to reach a monitor before
+    /// it leaves the desktop). Null or empty: the profile touches no monitor settings.
+    /// </summary>
+    public List<MonitorAction>? MonitorActions { get; set; }
+}
+
+/// <summary>What a profile does to one monitor's own settings when it is applied (issues #18, #19).</summary>
+public sealed record MonitorAction
+{
+    public required MonitorIdentity Identity { get; init; }
+    /// <summary>Monitor brightness, 0–100 of the monitor's own range (DDC/CI VCP 0x10).</summary>
+    public int? BrightnessPercent { get; init; }
+    /// <summary>Input source to switch to (DDC/CI VCP 0x60), e.g. 0x11 for HDMI 1.</summary>
+    public uint? InputSource { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsEmpty => BrightnessPercent is null && InputSource is null;
 }
 
 /// <summary>Versioned on-disk envelope (BLUEPRINT P8).</summary>

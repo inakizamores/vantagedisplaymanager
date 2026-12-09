@@ -130,6 +130,27 @@ public static class ProfileMatcher
     public static DisplayState?[] LiveDisplays(VantageProfile profile, SystemSnapshot snapshot) =>
         Assign(profile, Candidates(snapshot)).Select(c => c?.Active).ToArray();
 
+    /// <summary>
+    /// The display among <paramref name="displays"/> that <paramref name="identity"/> names: by
+    /// stable id, then PnP instance path, then EDID id when only one display has it. For things
+    /// keyed by monitor outside the profile's own display list, such as monitor settings.
+    /// </summary>
+    public static DisplayState? Find(MonitorIdentity identity, IReadOnlyList<DisplayState> displays)
+    {
+        var exact = displays.FirstOrDefault(d => string.Equals(d.Identity.StableId, identity.StableId, StringComparison.OrdinalIgnoreCase));
+        if (exact is not null)
+            return exact;
+        if (identity.DeviceInstanceId.Length > 0)
+        {
+            var byPath = displays.FirstOrDefault(d => string.Equals(d.Identity.DeviceInstanceId, identity.DeviceInstanceId, StringComparison.OrdinalIgnoreCase));
+            if (byPath is not null)
+                return byPath;
+        }
+        var baseId = MonitorIdentityResolver.BaseId(identity.StableId);
+        var sameModel = displays.Where(d => string.Equals(MonitorIdentityResolver.BaseId(d.Identity.StableId), baseId, StringComparison.OrdinalIgnoreCase)).ToList();
+        return sameModel.Count == 1 ? sameModel[0] : null;
+    }
+
     /// <summary>A monitor a profile entry can pair with: an active display, or a connected one that is switched off.</summary>
     private sealed record Candidate(MonitorIdentity Identity, DisplayState? Active, TargetLocation Target)
     {
