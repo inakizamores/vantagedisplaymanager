@@ -13,18 +13,33 @@ public static class ProfileMatcher
 
     public static ProfileMatchResult Match(VantageProfile profile, SystemSnapshot snapshot)
     {
-        var assignment = Assign(profile, snapshot);
+        var candidates = Candidates(snapshot);
+        var assignment = Assign(profile, candidates);
         var results = new List<DisplayMatchResult>();
 
         for (var i = 0; i < profile.Displays.Count; i++)
         {
             var wanted = profile.Displays[i];
-            if (assignment[i] is not { } actual)
+            if (assignment[i] is not { } candidate)
             {
                 results.Add(new DisplayMatchResult
                 {
                     ProfileIdentity = wanted.Identity,
                     Kind = wanted.Enabled ? DisplayMatchKind.DisplayMissing : DisplayMatchKind.Match,
+                });
+                continue;
+            }
+
+            if (candidate.Active is not { } actual)
+            {
+                // Connected but switched off: exactly right for an entry that wants it off, and
+                // one apply away for an entry that wants it on.
+                results.Add(new DisplayMatchResult
+                {
+                    ProfileIdentity = wanted.Identity,
+                    Kind = wanted.Enabled ? DisplayMatchKind.DisplayOff : DisplayMatchKind.Match,
+                    LiveStableId = candidate.Identity.StableId,
+                    LiveTarget = candidate.Target,
                 });
                 continue;
             }
@@ -40,6 +55,8 @@ public static class ProfileMatcher
                     ProfileIdentity = wanted.Identity,
                     Kind = DisplayMatchKind.Mismatch,
                     Diffs = [new FieldDiff("enabled", "false", "true")],
+                    LiveStableId = candidate.Identity.StableId,
+                    LiveTarget = candidate.Target,
                 });
                 continue;
             }
@@ -80,10 +97,12 @@ public static class ProfileMatcher
                      : toleranceOnly ? DisplayMatchKind.MatchWithTolerance
                      : DisplayMatchKind.Match,
                 Diffs = diffs,
+                LiveStableId = candidate.Identity.StableId,
+                LiveTarget = candidate.Target,
             });
         }
 
-        var claimed = assignment.Where(a => a is not null).Select(a => a!.Identity.StableId)
+        var claimed = assignment.Where(a => a?.Active is not null).Select(a => a!.Identity.StableId)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         // An audio-only screen the profile doesn't list is kept on beside every profile, so it
         // never makes one look inactive.
@@ -102,20 +121,87 @@ public static class ProfileMatcher
     }
 
     /// <summary>
-    /// Pairs each profile display with at most one live display, and each live display with at
-    /// most one profile display. Three passes, strongest signal first, so a weak signal can
-    /// never steal a monitor from an exact match:
+    /// The live display each enabled profile entry is paired with, by profile index — the same
+    /// pairing <see cref="Match"/> uses. The apply engine goes through this rather than looking
+    /// displays up by id, so identical panels whose ids differ between profile and hardware
+    /// (saved before they were told apart, or while some were switched off) still get their
+    /// modes, HDR and color applied.
+    /// </summary>
+    public static DisplayState?[] LiveDisplays(VantageProfile profile, SystemSnapshot snapshot) =>
+        Assign(profile, Candidates(snapshot)).Select(c => c?.Active).ToArray();
+
+    /// <summary>
+    /// The display among <paramref name="displays"/> that <paramref name="identity"/> names: by
+    /// stable id, then PnP instance path, then EDID id when only one display has it. For things
+    /// keyed by monitor outside the profile's own display list, such as monitor settings.
+    /// </summary>
+    public static DisplayState? Find(MonitorIdentity identity, IReadOnlyList<DisplayState> displays)
+    {
+        var exact = displays.FirstOrDefault(d => string.Equals(d.Identity.StableId, identity.StableId, StringComparison.OrdinalIgnoreCase));
+        if (exact is not null)
+            return exact;
+        if (identity.DeviceInstanceId.Length > 0)
+        {
+            var byPath = displays.FirstOrDefault(d => string.Equals(d.Identity.DeviceInstanceId, identity.DeviceInstanceId, StringComparison.OrdinalIgnoreCase));
+            if (byPath is not null)
+                return byPath;
+        }
+        var baseId = MonitorIdentityResolver.BaseId(identity.StableId);
+        var sameModel = displays.Where(d => string.Equals(MonitorIdentityResolver.BaseId(d.Identity.StableId), baseId, StringComparison.OrdinalIgnoreCase)).ToList();
+        return sameModel.Count == 1 ? sameModel[0] : null;
+    }
+
+    /// <summary>A monitor a profile entry can pair with: an active display, or a connected one that is switched off.</summary>
+    private sealed record Candidate(MonitorIdentity Identity, DisplayState? Active, TargetLocation Target)
+    {
+        /// <summary>A plain EDID id that another connected monitor shares (only possible while some are switched off).</summary>
+        public bool AmbiguousId { get; init; }
+    }
+
+    private static List<Candidate> Candidates(SystemSnapshot snapshot)
+    {
+        var list = new List<Candidate>(snapshot.Displays.Count + snapshot.Inactive.Count);
+        foreach (var d in snapshot.Displays)
+            list.Add(new Candidate(d.Identity, d, new TargetLocation(d.Address.AdapterLuid, d.Address.TargetId)));
+        foreach (var d in snapshot.Inactive)
+            list.Add(new Candidate(d.Identity, null, new TargetLocation(d.AdapterLuid, d.TargetId)));
+
+        if (snapshot.Inactive.Count == 0)
+            return list;
+
+        // Ids are resolved among the active displays alone, so with identical panels partly
+        // switched off an active one can carry the plain EDID id its switched-off twins share.
+        // That id says nothing about which panel it is, so it must not win an exact-id match.
+        var shared = list.GroupBy(c => MonitorIdentityResolver.BaseId(c.Identity.StableId), StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < list.Count; i++)
+        {
+            var id = list[i].Identity.StableId;
+            if (shared.Contains(id) && !MonitorIdentityResolver.IsDisambiguated(id))
+                list[i] = list[i] with { AmbiguousId = true };
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// Pairs each profile display with at most one candidate, and each candidate with at most
+    /// one profile display. Three passes, strongest signal first, so a weak signal can never
+    /// steal a monitor from an exact match:
     /// <list type="number">
     /// <item>the resolved stable id — the normal path;</item>
-    /// <item>the PnP instance path — for a panel whose EDID id changed under it (firmware update);</item>
+    /// <item>the PnP instance path — for a panel whose EDID id changed under it (firmware update),
+    /// and for identical panels, where it names the connector;</item>
     /// <item>the EDID id alone, best geometric fit — for identical panels whose ids only differ
-    /// by connector, covering a moved cable and profiles written before ids were disambiguated.</item>
+    /// by connector, covering a moved cable and profiles written before ids were disambiguated.
+    /// Active displays win over switched-off ones here.</item>
     /// </list>
     /// </summary>
-    private static DisplayState?[] Assign(VantageProfile profile, SystemSnapshot snapshot)
+    private static Candidate?[] Assign(VantageProfile profile, List<Candidate> candidates)
     {
-        var assignment = new DisplayState?[profile.Displays.Count];
-        var claimed = new bool[snapshot.Displays.Count];
+        var assignment = new Candidate?[profile.Displays.Count];
+        var claimed = new bool[candidates.Count];
 
         // Enabled entries pick first: a display the profile wants switched off must never take
         // a monitor away from one it wants switched on.
@@ -124,7 +210,7 @@ public static class ProfileMatcher
             .ThenBy(i => i)
             .ToArray();
 
-        void Pass(Func<ProfileDisplay, DisplayState, bool> isCandidate, bool byBestFit = false)
+        void Pass(Func<ProfileDisplay, Candidate, bool> isCandidate, bool byBestFit = false)
         {
             foreach (var i in order)
             {
@@ -135,12 +221,12 @@ public static class ProfileMatcher
                 var bestScore = int.MinValue;
                 var best = -1;
 
-                for (var j = 0; j < snapshot.Displays.Count; j++)
+                for (var j = 0; j < candidates.Count; j++)
                 {
-                    if (claimed[j] || !isCandidate(wanted, snapshot.Displays[j]))
+                    if (claimed[j] || !isCandidate(wanted, candidates[j]))
                         continue;
 
-                    var score = byBestFit ? FitScore(wanted, snapshot.Displays[j]) : 0;
+                    var score = byBestFit ? FitScore(wanted, candidates[j]) : 0;
                     if (score > bestScore)
                     {
                         bestScore = score;
@@ -152,20 +238,25 @@ public static class ProfileMatcher
                     continue;
 
                 claimed[best] = true;
-                assignment[i] = snapshot.Displays[best];
+                assignment[i] = candidates[best];
             }
         }
 
-        Pass(static (w, d) => string.Equals(w.Identity.StableId, d.Identity.StableId, StringComparison.OrdinalIgnoreCase));
-        Pass(static (w, d) => w.Identity.DeviceInstanceId.Length > 0
-            && string.Equals(w.Identity.DeviceInstanceId, d.Identity.DeviceInstanceId, StringComparison.OrdinalIgnoreCase));
-        Pass(static (w, d) => string.Equals(
+        Pass(static (w, c) => string.Equals(w.Identity.StableId, c.Identity.StableId, StringComparison.OrdinalIgnoreCase)
+            && !(c.AmbiguousId && w.Identity.DeviceInstanceId.Length > 0));
+        Pass(static (w, c) => w.Identity.DeviceInstanceId.Length > 0
+            && string.Equals(w.Identity.DeviceInstanceId, c.Identity.DeviceInstanceId, StringComparison.OrdinalIgnoreCase));
+        Pass(static (w, c) => string.Equals(
             MonitorIdentityResolver.BaseId(w.Identity.StableId),
-            MonitorIdentityResolver.BaseId(d.Identity.StableId),
+            MonitorIdentityResolver.BaseId(c.Identity.StableId),
             StringComparison.OrdinalIgnoreCase), byBestFit: true);
 
         return assignment;
     }
+
+    /// <summary>Best-fit score for the base-id pass: any active display beats any switched-off one.</summary>
+    private static int FitScore(ProfileDisplay wanted, Candidate candidate) =>
+        candidate.Active is { } live ? 16 + FitScore(wanted, live) : 0;
 
     /// <summary>
     /// How well a live display fits a profile entry, used only to pick among interchangeable

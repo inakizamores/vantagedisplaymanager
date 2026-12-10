@@ -16,6 +16,7 @@ public enum ApplyStepKind
     ApplyHdr,
     ApplyColorDepth,
     ApplySdrWhiteLevel,
+    MonitorSettings,
     Verify,
     AutoRevert,
 }
@@ -44,7 +45,8 @@ public sealed record ApplyReport
 /// configuration back automatically; SOFT failures (HDR/DPI didn't verify) keep the
 /// new configuration and surface warnings.
 /// </summary>
-public sealed class ApplyEngine(DisplayService displayService)
+/// <param name="monitorControls">For a profile's monitor settings (DDC/CI). Null: those are skipped.</param>
+public sealed class ApplyEngine(DisplayService displayService, MonitorControls? monitorControls = null)
 {
     private static readonly TimeSpan SettleTimeout = TimeSpan.FromSeconds(10);
 
@@ -88,21 +90,47 @@ public sealed class ApplyEngine(DisplayService displayService)
         }
 
         VantageProfile? rollback = null;
+        var sentAwayOuter = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
             // 1. Resolve adapter LUIDs: stored LUID → adapter device path → current LUID (P3).
             Report(ApplyStepKind.ResolveAdapters, "Re-mapping adapter identifiers for this session");
-            var current = displayService.Capture();
+            // Switched-off monitors are listed too: a profile that needs one switches it on,
+            // rather than refusing as if it were unplugged (issues #8, #19).
+            var current = displayService.Capture(includeInactive: true);
             if (allowRollback)
                 rollback = ProfileStore.FromSnapshot(current, "(automatic rollback)");
             var luidMap = BuildLuidMap(profile.Replay, current, log);
 
-            var missing = ProfileMatcher.Match(profile, current).Displays
-                .Where(d => d.Kind == DisplayMatchKind.DisplayMissing)
-                .Select(d => d.ProfileIdentity.FriendlyName ?? d.ProfileIdentity.StableId)
-                .ToList();
+            var before = ProfileMatcher.Match(profile, current);
+            var missing = before.Missing.Select(Name).ToList();
             if (missing.Count > 0)
-                return Fail(log, $"Displays required by this profile are not connected: {string.Join(", ", missing)}");
+                return Fail(log, MissingMessage(missing));
+
+            var switchingOn = before.SwitchedOff.Select(Name).ToList();
+            if (switchingOn.Count > 0)
+                Report(ApplyStepKind.ApplyTopology, $"Switching on {string.Join(", ", switchingOn)} (connected but off)");
+
+            // Monitor settings for monitors this profile takes off the desktop go first: DDC/CI
+            // only reaches a monitor while it is on the desktop. That is how an input switch hands
+            // a shared monitor to another computer before Windows lets go of it (issue #19).
+            var monitorWarnings = new List<string>();
+            var actions = allowRollback && monitorControls is not null
+                ? profile.MonitorActions?.Where(a => !a.IsEmpty).ToList() ?? []
+                : [];
+            var (leaving, arriving) = PlanMonitorActions(profile, actions, before, current);
+            // Monitors whose input was switched away: they may drop off the cable, so a rollback
+            // must not expect them back (and shouldn't extend the desktop onto another computer's picture).
+            var sentAway = sentAwayOuter;
+            async Task SendLeavingAsync()
+            {
+                foreach (var (action, live) in leaving)
+                    if (await ApplyMonitorActionAsync(action, live, Report, monitorWarnings).ConfigureAwait(false))
+                        sentAway.Add(live.Identity.StableId);
+            }
+            ApplyReport FailAfter(string reason) => Fail(log, monitorWarnings.Count == 0
+                ? reason
+                : $"{reason} Monitor settings already sent: {string.Join("; ", monitorWarnings)}");
 
             // Looked at now, before anything moves: for a few hundred milliseconds around a mode
             // change the driver reports plain RGB no matter what it has stored.
@@ -121,15 +149,31 @@ public sealed class ApplyEngine(DisplayService displayService)
             var liveIds = current.Displays.Select(d => d.Identity.StableId)
                 .Where(id => !keptOn.Contains(id))
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var sameTopology = wantedIds.SetEquals(liveIds);
+            var sameTopology = wantedIds.SetEquals(liveIds) && switchingOn.Count == 0;
 
             if (sameTopology)
             {
                 Report(ApplyStepKind.ApplyTopology, "Display set unchanged — skipping topology replay");
+                // Nothing leaves the desktop, so every monitor setting can wait until the end.
+                arriving.AddRange(leaving.Select(l => l.Action));
+                leaving.Clear();
             }
             else
             {
                 var (paths, modes) = DisplayService.ToNative(profile.Replay, luidMap);
+
+                // A monitor that has moved to another connector since the profile was saved is
+                // driven where it is now, not where it used to be.
+                var moves = ReplayRetarget.Plan(profile, before, paths, out var retargetNote);
+                if (retargetNote is not null)
+                    Report(ApplyStepKind.ResolveAdapters, retargetNote);
+                if (moves.Count > 0)
+                    ReplayRetarget.Apply(paths, modes, moves);
+
+                string Rejected(int error) => switchingOn.Count > 0
+                    ? $"Windows would not switch on {string.Join(", ", switchingOn)} (error {error}). " +
+                      "If the monitor is showing another input or asleep, wake it or switch it to this PC and try again."
+                    : $"Windows rejected the configuration (error {error}).";
 
                 // Validate before touching anything.
                 Report(ApplyStepKind.Validate, "Validating configuration with Windows (SDC_VALIDATE)");
@@ -137,19 +181,32 @@ public sealed class ApplyEngine(DisplayService displayService)
                 if (err != 0)
                 {
                     Report(ApplyStepKind.Validate, $"Full-config validation failed ({err}); trying topology-only fallback");
+                    // Monitor settings for leaving monitors only go out once Windows has said yes:
+                    // an input handed to another computer is not something a failed apply can undo.
+                    if (leaving.Count > 0)
+                    {
+                        err = CcdApi.ValidateTopologyOnly(paths);
+                        if (err != 0)
+                            return Fail(log, Rejected(err));
+                        await SendLeavingAsync().ConfigureAwait(false);
+                    }
                     err = CcdApi.ApplyTopologyOnly(paths);
                     if (err != 0)
-                        return Fail(log, $"Windows rejected the configuration (error {err}).");
+                        return FailAfter(Rejected(err));
                     Report(ApplyStepKind.ApplyTopology, "Applied topology-only fallback");
                 }
                 else
                 {
                     ct.ThrowIfCancellationRequested();
+                    await SendLeavingAsync().ConfigureAwait(false);
                     Report(ApplyStepKind.ApplyTopology, "Applying display topology and modes");
                     err = CcdApi.Apply(paths, modes);
                     if (err != 0)
-                        return Fail(log, $"SetDisplayConfig failed (error {err}).");
+                        return FailAfter($"SetDisplayConfig failed (error {err}).");
                 }
+
+                // Handles for DDC/CI belong to the arrangement that just ended.
+                monitorControls?.Invalidate();
             }
 
             // An audio-only screen that is off (switched off by the replay above, by an older
@@ -170,13 +227,13 @@ public sealed class ApplyEngine(DisplayService displayService)
 
             // 5. Per-display settings, each verified by re-query.
             var snapshot = displayService.Capture();
-            var byStableId = SafeIndex.By(snapshot.Displays, d => d.Identity.StableId,
-                nameof(ApplyEngine), StringComparer.OrdinalIgnoreCase);
+            var liveFor = ProfileMatcher.LiveDisplays(profile, snapshot);
 
-            foreach (var wanted in profile.Displays.Where(d => d.Enabled))
+            for (var i = 0; i < profile.Displays.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
-                if (!byStableId.TryGetValue(wanted.Identity.StableId, out var live))
+                var wanted = profile.Displays[i];
+                if (!wanted.Enabled || liveFor[i] is not { } live)
                     continue;
 
                 var luid = new LUID
@@ -206,12 +263,24 @@ public sealed class ApplyEngine(DisplayService displayService)
             // 6. Final semantic verification (P1) — the truth comes from re-capture, not from
             //    setters — then automatic failure policy: hard problems revert, soft ones warn.
             Report(ApplyStepKind.Verify, "Verifying final state");
-            var final = displayService.Capture();
+            var final = displayService.Capture(includeInactive: true);
             var match = ProfileMatcher.Match(profile, final);
             var (hardProblems, warnings) = ClassifyProblems(match);
 
             if (hardProblems.Count == 0)
             {
+                // Monitor settings for the monitors the profile keeps on, now that they are on.
+                // Never a reason to roll back: the arrangement is right, these are extras.
+                foreach (var action in arriving)
+                {
+                    if (LiveFor(action, profile, match, final.Displays) is { } live)
+                        await ApplyMonitorActionAsync(action, live, Report, monitorWarnings).ConfigureAwait(false);
+                    else
+                        // Already showing another input or unplugged: nothing to reach, nothing wrong.
+                        Report(ApplyStepKind.MonitorSettings, $"{Name(action.Identity)} isn't on the desktop; its monitor settings were skipped");
+                }
+                warnings.AddRange(monitorWarnings);
+
                 Report(ApplyStepKind.Verify, warnings.Count == 0
                     ? "Profile is now active"
                     : $"Profile applied with {warnings.Count} warning(s)");
@@ -219,7 +288,8 @@ public sealed class ApplyEngine(DisplayService displayService)
             }
 
             Report(ApplyStepKind.Verify, $"Verification failed: {string.Join("; ", hardProblems)}");
-            var reverted = await TryRollbackAsync(rollback, allowRollback, progress, log, Report).ConfigureAwait(false);
+            warnings.AddRange(monitorWarnings);
+            var reverted = await TryRollbackAsync(Without(rollback, sentAway), allowRollback, progress, log, Report).ConfigureAwait(false);
             return new ApplyReport
             {
                 Succeeded = false,
@@ -237,7 +307,7 @@ public sealed class ApplyEngine(DisplayService displayService)
         catch (Exception ex) when (ex is CcdException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             Report(ApplyStepKind.Verify, $"Apply failed with an error: {ex.Message}");
-            var reverted = await TryRollbackAsync(rollback, allowRollback, progress, log, Report).ConfigureAwait(false);
+            var reverted = await TryRollbackAsync(Without(rollback, sentAwayOuter), allowRollback, progress, log, Report).ConfigureAwait(false);
             return new ApplyReport
             {
                 Succeeded = false,
@@ -260,6 +330,11 @@ public sealed class ApplyEngine(DisplayService displayService)
             if (d.Kind == DisplayMatchKind.DisplayMissing)
             {
                 hard.Add($"{name} disappeared during apply");
+                continue;
+            }
+            if (d.Kind == DisplayMatchKind.DisplayOff)
+            {
+                hard.Add($"{name} is connected but did not switch on");
                 continue;
             }
             foreach (var diff in d.Diffs)
@@ -304,14 +379,114 @@ public sealed class ApplyEngine(DisplayService displayService)
         return new ApplyReport { Succeeded = false, Log = log, FailureReason = reason };
     }
 
-    private static Dictionary<ulong, ulong> BuildLuidMap(ReplayPayload replay, SystemSnapshot current, List<string> log)
+    private static string Name(MonitorIdentity identity) => identity.FriendlyName ?? identity.StableId;
+
+    /// <summary>
+    /// Splits a profile's monitor settings into those sent before the arrangement changes — for
+    /// monitors on the desktop now that the profile won't keep on, which DDC/CI can only reach
+    /// while they are still there — and those sent after, for monitors the profile keeps or
+    /// switches on (and monitors not connected now, which are looked for again afterwards).
+    /// </summary>
+    internal static (List<(MonitorAction Action, DisplayState Live)> Before, List<MonitorAction> After) PlanMonitorActions(
+        VantageProfile profile, IReadOnlyList<MonitorAction> actions, ProfileMatchResult match, SystemSnapshot current)
     {
-        // Current adapter device path → current LUID.
+        var keptLive = Enumerable.Range(0, Math.Min(profile.Displays.Count, match.Displays.Count))
+            .Where(i => profile.Displays[i].Enabled && match.Displays[i].LiveStableId is not null)
+            .Select(i => match.Displays[i].LiveStableId!)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var before = new List<(MonitorAction, DisplayState)>();
+        var after = new List<MonitorAction>();
+        foreach (var action in actions)
+        {
+            if (LiveFor(action, profile, match, current.Displays) is { } live && !keptLive.Contains(live.Identity.StableId))
+                before.Add((action, live));
+            else
+                after.Add(action);
+        }
+        return (before, after);
+    }
+
+    /// <summary>
+    /// The display a monitor setting is for. A setting for one of the profile's own monitors
+    /// follows the matcher's pairing — with identical panels that is the one the profile will
+    /// drive, which an id lookup alone could get wrong (#9). Anything else is looked up by id.
+    /// </summary>
+    internal static DisplayState? LiveFor(MonitorAction action, VantageProfile profile, ProfileMatchResult match, IReadOnlyList<DisplayState> displays)
+    {
+        for (var i = 0; i < Math.Min(profile.Displays.Count, match.Displays.Count); i++)
+        {
+            if (!string.Equals(profile.Displays[i].Identity.StableId, action.Identity.StableId, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (match.Displays[i].LiveStableId is { } liveId)
+                return displays.FirstOrDefault(d => string.Equals(d.Identity.StableId, liveId, StringComparison.OrdinalIgnoreCase));
+            break;
+        }
+        return ProfileMatcher.Find(action.Identity, displays);
+    }
+
+    /// <summary>The rollback profile without the monitors handed to another input.</summary>
+    internal static VantageProfile? Without(VantageProfile? rollback, IReadOnlySet<string> stableIds)
+    {
+        if (rollback is null || stableIds.Count == 0)
+            return rollback;
+        return rollback with
+        {
+            Displays = rollback.Displays.Where(d => !stableIds.Contains(d.Identity.StableId)).ToList(),
+            Replay = rollback.Replay with
+            {
+                Paths = rollback.Replay.Paths.Where(p => p.MonitorStableId is null || !stableIds.Contains(p.MonitorStableId)).ToList(),
+            },
+        };
+    }
+
+    /// <summary>
+    /// Brightness, then input — an input switch may take the monitor out of reach. True when an
+    /// input switch was acknowledged.
+    /// </summary>
+    private async Task<bool> ApplyMonitorActionAsync(
+        MonitorAction action, DisplayState live, Action<ApplyStepKind, string> report, List<string> warnings)
+    {
+        var name = Name(live.Identity);
+        if (action.BrightnessPercent is { } pct)
+        {
+            if (await monitorControls!.SetBrightnessAsync(live, pct, monitorOnly: true).ConfigureAwait(false))
+                report(ApplyStepKind.MonitorSettings, $"{name}: brightness set to {pct}%");
+            else
+                warnings.Add($"{name}: brightness could not be set to {pct}% over DDC/CI");
+        }
+        if (action.InputSource is { } input)
+        {
+            var problem = await monitorControls!.SetInputAsync(live, input).ConfigureAwait(false);
+            if (problem is null)
+            {
+                report(ApplyStepKind.MonitorSettings, $"{name}: switched to {VcpCapabilities.InputName(input)}");
+                return true;
+            }
+            warnings.Add($"{name}: could not switch to {VcpCapabilities.InputName(input)} — {problem}");
+        }
+        return false;
+    }
+
+    /// <summary>What to tell someone whose profile needs a monitor Windows can't see at all.</summary>
+    internal static string MissingMessage(IReadOnlyList<string> names) =>
+        $"{string.Join(", ", names)} {(names.Count == 1 ? "isn't" : "aren't")} connected right now, so this profile can't be applied. " +
+        "If it's plugged in, make sure it's powered on and set to this PC's input — Windows can't see a monitor " +
+        "that is off at its power button or showing another input.";
+
+    internal static Dictionary<ulong, ulong> BuildLuidMap(ReplayPayload replay, SystemSnapshot current, List<string> log)
+    {
+        // Current adapter device path → current LUID. Switched-off monitors count too: an
+        // adapter whose every screen is off has no active display to learn its LUID from.
         var currentByPath = new Dictionary<string, ulong>(StringComparer.OrdinalIgnoreCase);
         foreach (var d in current.Displays)
         {
             if (d.AdapterDevicePath is { Length: > 0 } path)
                 currentByPath[path] = d.Address.AdapterLuid;
+        }
+        foreach (var d in current.Inactive)
+        {
+            if (d.AdapterDevicePath is { Length: > 0 } path)
+                currentByPath.TryAdd(path, d.AdapterLuid);
         }
 
         var map = new Dictionary<ulong, ulong>();
@@ -340,13 +515,13 @@ public sealed class ApplyEngine(DisplayService displayService)
     private bool ReconcileModes(VantageProfile profile, Action<ApplyStepKind, string> report)
     {
         var snapshot = displayService.Capture();
-        var liveById = SafeIndex.By(snapshot.Displays, d => d.Identity.StableId,
-            nameof(ApplyEngine), StringComparer.OrdinalIgnoreCase);
+        var liveFor = ProfileMatcher.LiveDisplays(profile, snapshot);
         var staged = false;
 
-        foreach (var wanted in profile.Displays.Where(d => d.Enabled))
+        for (var i = 0; i < profile.Displays.Count; i++)
         {
-            if (!liveById.TryGetValue(wanted.Identity.StableId, out var live) || live.GdiDeviceName is not { Length: > 0 } gdiName)
+            var wanted = profile.Displays[i];
+            if (!wanted.Enabled || liveFor[i] is not { } live || live.GdiDeviceName is not { Length: > 0 } gdiName)
                 continue;
 
             var wantedHz = (uint)Math.Round(wanted.RefreshMillihertz / 1000.0);
@@ -466,9 +641,10 @@ public sealed class ApplyEngine(DisplayService displayService)
                 var snapshot = displayService.Capture();
                 var match = ProfileMatcher.Match(profile, snapshot);
                 // Topology-level settle: geometry fields only; HDR/DPI/bpc come later in the pipeline.
+                // A display that is missing or still off has no diffs at all: not settled.
                 var topologyOk = match.Displays.All(d =>
                     d.Kind is DisplayMatchKind.Match or DisplayMatchKind.MatchWithTolerance ||
-                    d.Diffs.All(diff => SoftFields.Contains(diff.Field)));
+                    (d.Kind is DisplayMatchKind.Mismatch && d.Diffs.All(diff => SoftFields.Contains(diff.Field))));
                 if (topologyOk)
                     return true;
             }

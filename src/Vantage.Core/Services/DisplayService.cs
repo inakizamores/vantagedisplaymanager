@@ -12,7 +12,16 @@ namespace Vantage.Core.Services;
 /// </summary>
 public sealed class DisplayService
 {
-    public SystemSnapshot Capture()
+    /// <summary>The desktop as it is: active displays only. Cheap enough to poll.</summary>
+    public SystemSnapshot Capture() => Capture(includeInactive: false);
+
+    /// <summary>
+    /// The desktop as it is, plus — with <paramref name="includeInactive"/> — every monitor that is
+    /// plugged in but switched off (<see cref="SystemSnapshot.Inactive"/>), so a profile that needs
+    /// one can tell it apart from one that is really gone. That costs an extra all-paths query and
+    /// an EDID read per switched-off monitor, so polling loops leave it out.
+    /// </summary>
+    public SystemSnapshot Capture(bool includeInactive)
     {
         var (paths, modes) = CcdApi.QueryActive();
 
@@ -32,23 +41,8 @@ public sealed class DisplayService
             var adapterPath = GetAdapterPathCached(adapterPathCache, targetLuid);
 
             // Identity (P3): device instance ID from the monitor device path, enriched with EDID.
-            var devicePath = targetName.Succeeded ? targetName.Value.MonitorDevicePath : string.Empty;
-            var instanceId = EdidReader.DevicePathToInstanceId(devicePath) ?? $"UNKNOWN\\{targetLuid.ToUInt64():X}_{path.TargetInfo.Id}";
-            var edid = string.IsNullOrEmpty(devicePath) ? null : EdidReader.TryReadFromDevicePath(devicePath);
-
-            var friendlyName = targetName.Succeeded && !string.IsNullOrWhiteSpace(targetName.Value.MonitorFriendlyDeviceName)
-                ? targetName.Value.MonitorFriendlyDeviceName
-                : edid?.DisplayName;
-
-            var identity = new MonitorIdentity
-            {
-                StableId = edid?.StableId ?? $"NOEDID_{instanceId.Replace('\\', '_')}",
-                DeviceInstanceId = instanceId,
-                FriendlyName = friendlyName,
-                EdidManufacturer = edid?.ManufacturerCode,
-                EdidProductCode = edid?.ProductCode ?? 0,
-                EdidSerial = edid?.SerialText ?? edid?.SerialNumber.ToString(),
-            };
+            var (identity, edid) = ReadIdentity(targetName, targetLuid, path.TargetInfo.Id);
+            var friendlyName = identity.FriendlyName;
 
             // Source mode: position + desktop resolution. Indices are 16-bit halves because
             // we always query with QDC_VIRTUAL_MODE_AWARE.
@@ -131,12 +125,121 @@ public sealed class DisplayService
         // Must run before the replay payload is built, so it records the resolved ids.
         ResolveIdentities(displays);
 
+        var inactive = new List<InactiveDisplay>();
+        if (includeInactive)
+        {
+            try
+            {
+                inactive = CaptureInactive(displays, adapterPathCache);
+            }
+            catch (CcdException ex)
+            {
+                // Only a nicety on top of the desktop itself: never fail a capture over it.
+                AppLog.Write(nameof(DisplayService), $"Could not list switched-off monitors: {ex.Message}");
+            }
+        }
+
         return new SystemSnapshot
         {
             CapturedAt = DateTimeOffset.Now,
             Displays = displays,
             Replay = BuildReplayPayload(paths, modes, displays, adapterPathCache),
+            Inactive = inactive,
         };
+    }
+
+    /// <summary>Identity (P3) of the monitor on a target: PnP instance path, enriched with EDID.</summary>
+    private static (MonitorIdentity Identity, EdidInfo? Edid) ReadIdentity(
+        CcdResult<DISPLAYCONFIG_TARGET_DEVICE_NAME> targetName, LUID adapter, uint targetId)
+    {
+        var devicePath = targetName.Succeeded ? targetName.Value.MonitorDevicePath : string.Empty;
+        var instanceId = EdidReader.DevicePathToInstanceId(devicePath) ?? $"UNKNOWN\\{adapter.ToUInt64():X}_{targetId}";
+        var edid = string.IsNullOrEmpty(devicePath) ? null : EdidReader.TryReadFromDevicePath(devicePath);
+
+        var friendlyName = targetName.Succeeded && !string.IsNullOrWhiteSpace(targetName.Value.MonitorFriendlyDeviceName)
+            ? targetName.Value.MonitorFriendlyDeviceName
+            : edid?.DisplayName;
+
+        var identity = new MonitorIdentity
+        {
+            StableId = edid?.StableId ?? $"NOEDID_{instanceId.Replace('\\', '_')}",
+            DeviceInstanceId = instanceId,
+            FriendlyName = friendlyName,
+            EdidManufacturer = edid?.ManufacturerCode,
+            EdidProductCode = edid?.ProductCode ?? 0,
+            EdidSerial = edid?.SerialText ?? edid?.SerialNumber.ToString(),
+        };
+        return (identity, edid);
+    }
+
+    /// <summary>
+    /// Monitors Windows can see on a connector that no active path drives. An all-paths query
+    /// lists every source × target pairing; a target counts once, and only when Windows reports
+    /// something plugged into it (<c>targetAvailable</c>) and can name the monitor.
+    /// </summary>
+    private static List<InactiveDisplay> CaptureInactive(List<DisplayState> active, Dictionary<ulong, string> adapterPathCache)
+    {
+        var (all, _) = CcdApi.QueryActive(QueryDisplayFlags.AllPaths);
+        var activeTargets = active.Select(d => (d.Address.AdapterLuid, d.Address.TargetId)).ToHashSet();
+        var seen = new HashSet<(ulong, uint)>();
+        var found = new List<(InactiveDisplay Display, string BaseId)>();
+
+        foreach (var p in all)
+        {
+            if ((p.Flags & DISPLAYCONFIG_PATH_INFO.PATH_ACTIVE) != 0 || p.TargetInfo.TargetAvailable == 0)
+                continue;
+            var key = (p.TargetInfo.AdapterId.ToUInt64(), p.TargetInfo.Id);
+            if (activeTargets.Contains(key) || !seen.Add(key))
+                continue;
+
+            var name = CcdApi.GetTargetName(p.TargetInfo.AdapterId, p.TargetInfo.Id);
+            if (!name.Succeeded || string.IsNullOrEmpty(name.Value.MonitorDevicePath))
+                continue;
+
+            var (identity, edid) = ReadIdentity(name, p.TargetInfo.AdapterId, p.TargetInfo.Id);
+            found.Add((new InactiveDisplay
+            {
+                Identity = identity,
+                AdapterLuid = key.Item1,
+                TargetId = key.Item2,
+                AdapterDevicePath = GetAdapterPathCached(adapterPathCache, p.TargetInfo.AdapterId),
+                OutputTechnology = p.TargetInfo.OutputTechnology.ToString(),
+                AudioOnly = AudioOnlyDisplays.LooksAudioOnly(identity.FriendlyName, edid),
+            }, identity.StableId));
+        }
+
+        return ResolveInactiveIdentities(active, found.Select(f => f.Display).ToList());
+    }
+
+    /// <summary>
+    /// Gives switched-off monitors ids that are distinct from each other and from the active ones.
+    /// Active ids are left exactly as <see cref="ResolveIdentities"/> made them, so nothing that
+    /// works today changes. A switched-off monitor whose EDID id is shared by any other connected
+    /// monitor carries its connector discriminator — the same id it gets once it is switched on
+    /// beside its twins, which is how profiles saved with all of them on recorded it.
+    /// </summary>
+    internal static List<InactiveDisplay> ResolveInactiveIdentities(IReadOnlyList<DisplayState> active, List<InactiveDisplay> inactive)
+    {
+        if (inactive.Count == 0)
+            return inactive;
+
+        var seeds = active.Select(d => new MonitorIdentitySeed(d.Identity.StableId, d.Identity.DeviceInstanceId))
+            .Concat(inactive.Select(d => new MonitorIdentitySeed(d.Identity.StableId, d.Identity.DeviceInstanceId)))
+            .ToArray();
+        var resolved = MonitorIdentityResolver.Resolve(seeds);
+
+        var taken = new HashSet<string>(active.Select(d => d.Identity.StableId), StringComparer.OrdinalIgnoreCase);
+        var result = new List<InactiveDisplay>(inactive.Count);
+        for (var i = 0; i < inactive.Count; i++)
+        {
+            var id = resolved[active.Count + i];
+            // Backstop: Resolve keeps ids distinct within its input, but active ids were resolved
+            // on their own and could in theory coincide with one minted here.
+            for (var n = 2; !taken.Add(id); n++)
+                id = $"{resolved[active.Count + i]}-{n}";
+            result.Add(inactive[i] with { Identity = inactive[i].Identity with { StableId = id } });
+        }
+        return result;
     }
 
     /// <summary>Rewrites each display's <c>StableId</c> so the snapshot holds no duplicates (P3).</summary>

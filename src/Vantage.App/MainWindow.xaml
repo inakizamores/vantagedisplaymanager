@@ -26,12 +26,16 @@
         <local:InverseBooleanConverter x:Key="InverseBool" />
         <local:InverseBooleanToVisibilityConverter x:Key="InverseBoolToVis" />
         <local:StringToSymbolConverter x:Key="StringToSymbol" />
+        <local:SeparatorPrefixConverter x:Key="SeparatorPrefix" />
+        <local:EmptyToNullConverter x:Key="EmptyToNull" />
         <system:Boolean x:Key="False">False</system:Boolean>
     </Window.Resources>
 
     <Grid>
         <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,0,24">
-            <StackPanel MaxWidth="820" Margin="24,8,24,0">
+            <!-- Wide enough for long profile names on a big or maximized window (issue #15), capped
+                 so the cards don't stretch into lines too long to read on an ultrawide. -->
+            <StackPanel MaxWidth="1600" Margin="24,8,24,0">
 
                 <ui:InfoBar
                     Title="{Binding StatusTitle}"
@@ -107,10 +111,42 @@
                                             Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
                                     </StackPanel>
                                 </ui:CardControl.Header>
-                                <ui:ToggleSwitch
-                                    Content="HDR"
-                                    IsChecked="{Binding HdrOn, Mode=TwoWay}"
-                                    Visibility="{Binding HdrSupported, Converter={StaticResource BoolToVis}}" />
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <!-- Brightness: DDC/CI for monitors, SDR content level in HDR,
+                                         Windows' own control for a laptop panel. Writes are
+                                         coalesced in MonitorControls, so dragging is safe. -->
+                                    <StackPanel
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Center"
+                                        Margin="0,0,20,0"
+                                        ToolTip="{Binding BrightnessTooltip}"
+                                        Visibility="{Binding BrightnessAvailable, Converter={StaticResource BoolToVis}}">
+                                        <ui:SymbolIcon Symbol="BrightnessHigh24" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <Slider
+                                            Width="140"
+                                            VerticalAlignment="Center"
+                                            Minimum="0"
+                                            Maximum="100"
+                                            SmallChange="1"
+                                            LargeChange="10"
+                                            IsSnapToTickEnabled="True"
+                                            TickFrequency="1"
+                                            AutomationProperties.Name="Brightness"
+                                            PreviewMouseWheel="OnBrightnessWheel"
+                                            Value="{Binding Brightness, Mode=TwoWay}" />
+                                        <TextBlock
+                                            Width="36"
+                                            Margin="8,0,0,0"
+                                            VerticalAlignment="Center"
+                                            TextAlignment="Right"
+                                            Text="{Binding Brightness, StringFormat={}{0}%}"
+                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <ui:ToggleSwitch
+                                        Content="HDR"
+                                        IsChecked="{Binding HdrOn, Mode=TwoWay}"
+                                        Visibility="{Binding HdrSupported, Converter={StaticResource BoolToVis}}" />
+                                </StackPanel>
                             </ui:CardControl>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -198,7 +234,16 @@
                         <DataTemplate DataType="{x:Type vm:ProfileItemViewModel}">
                             <ui:CardControl Margin="0,0,0,8">
                                 <ui:CardControl.Header>
-                                    <StackPanel Orientation="Horizontal">
+                                    <!-- A Grid, not a horizontal StackPanel: only a star column
+                                         hands the text a width to wrap at, so a long name breaks
+                                         onto a second line instead of running under the buttons
+                                         (issue #15). Past two lines it ends in "…", with the
+                                         whole name on hover. -->
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
                                         <Image
                                             Source="{Binding LayoutImage}"
                                             Width="88"
@@ -206,21 +251,26 @@
                                             Margin="0,0,14,0"
                                             VerticalAlignment="Center"
                                             RenderOptions.BitmapScalingMode="HighQuality" />
-                                        <StackPanel VerticalAlignment="Center">
-                                            <StackPanel Orientation="Horizontal">
-                                                <ui:TextBlock FontTypography="BodyStrong" Text="{Binding Name}" />
-                                                <TextBlock
-                                                    Text="{Binding StatusText}"
-                                                    Margin="8,1,0,0"
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock
+                                                TextWrapping="Wrap"
+                                                TextTrimming="CharacterEllipsis"
+                                                LineStackingStrategy="BlockLineHeight"
+                                                LineHeight="20"
+                                                MaxHeight="40"
+                                                ToolTip="{Binding Name}">
+                                                <Run Text="{Binding Name, Mode=OneWay}" FontSize="14" FontWeight="SemiBold" /><Run Text="  " /><Run
+                                                    Text="{Binding StatusText, Mode=OneWay}"
                                                     FontSize="12"
                                                     Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
-                                            </StackPanel>
-                                            <TextBlock
-                                                Text="{Binding SummaryText}"
-                                                FontSize="12"
-                                                Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                            </TextBlock>
+                                            <TextBlock FontSize="12" TextTrimming="CharacterEllipsis">
+                                                <Run Text="{Binding SummaryText, Mode=OneWay}" Foreground="{DynamicResource TextFillColorTertiaryBrush}" /><Run
+                                                    Text="{Binding SwitchesOnText, Mode=OneWay, Converter={StaticResource SeparatorPrefix}}"
+                                                    Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                            </TextBlock>
                                         </StackPanel>
-                                    </StackPanel>
+                                    </Grid>
                                 </ui:CardControl.Header>
                                 <!-- Stretch every button to the row height. Left alone, the ones
                                      carrying text size 2px taller than the icon-only ones, so the
@@ -249,6 +299,15 @@
                                         Margin="8,0,0,0"
                                         VerticalAlignment="Stretch"
                                         Appearance="Secondary"
+                                        Icon="{ui:SymbolIcon BrightnessHigh24}"
+                                        Content="{Binding MonitorSettingsText}"
+                                        ToolTip="Monitor settings this profile sends when applied: brightness, input source (DDC/CI)"
+                                        Command="{Binding DataContext.EditMonitorSettingsCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding}" />
+                                    <ui:Button
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Stretch"
+                                        Appearance="Secondary"
                                         Icon="{ui:SymbolIcon Save24}"
                                         ToolTip="Overwrite this profile with the current setup"
                                         Command="{Binding DataContext.OverwriteProfileCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
@@ -259,6 +318,8 @@
                                         Appearance="Secondary"
                                         Content="Apply"
                                         IsEnabled="{Binding IsPossible}"
+                                        ToolTipService.ShowOnDisabled="True"
+                                        ToolTip="{Binding AvailabilityTooltip, Converter={StaticResource EmptyToNull}}"
                                         Command="{Binding DataContext.ApplyProfileCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                         CommandParameter="{Binding}" />
                                     <ui:Button
@@ -437,6 +498,29 @@
                         </StackPanel>
                     </ui:CardControl.Header>
                     <ui:ToggleSwitch IsChecked="{Binding KeepAudioScreensConnected, Mode=TwoWay}" />
+                </ui:CardControl>
+
+                <ui:CardControl Margin="0,0,0,8" Icon="{ui:SymbolIcon BrightnessHigh24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <ui:TextBlock FontTypography="BodyStrong" Text="Brightness sliders" />
+                            <TextBlock
+                                Text="On the display cards and in the tray, read from each monitor over DDC/CI. Off, Vantage only talks to a monitor when a profile's monitor settings ask it to. A monitor that stops answering is left alone so it can't hang Vantage; Retry asks every monitor again, for example after turning DDC/CI on in its menu"
+                                FontSize="12"
+                                TextWrapping="Wrap"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <ui:Button
+                            VerticalAlignment="Center"
+                            Appearance="Secondary"
+                            Icon="{ui:SymbolIcon ArrowClockwise24}"
+                            Content="Retry"
+                            ToolTip="Ask every monitor again, including ones that stopped answering"
+                            Command="{Binding RetryMonitorControlsCommand}" />
+                        <ui:ToggleSwitch Margin="16,0,0,0" IsChecked="{Binding ShowBrightnessControls, Mode=TwoWay}" />
+                    </StackPanel>
                 </ui:CardControl>
 
                 <ui:CardControl Margin="0,0,0,8" Icon="{ui:SymbolIcon Folder24}">

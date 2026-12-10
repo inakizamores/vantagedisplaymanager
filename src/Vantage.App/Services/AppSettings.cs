@@ -32,6 +32,11 @@ public sealed class AppSettings
     /// (<see cref="AudioOnlyDisplays.SettingKey"/>), so the CLI follows it too.</summary>
     public bool KeepAudioScreensConnected { get; set; } = true;
 
+    /// <summary>Brightness sliders on the display cards and in the tray. Reading them means asking
+    /// each monitor over DDC/CI; off, Vantage only talks to a monitor when a profile's monitor
+    /// settings or a vantagectl command ask it to.</summary>
+    public bool ShowBrightnessControls { get; set; } = true;
+
     // Future app-level settings land here; unknown fields in older files are ignored on load.
 
     public static AppSettings Load()

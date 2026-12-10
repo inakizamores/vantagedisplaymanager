@@ -34,6 +34,26 @@ public sealed record VantageProfile
     public List<string>? ShortcutPaths { get; set; }
     public required List<ProfileDisplay> Displays { get; init; }
     public required ReplayPayload Replay { get; init; }
+    /// <summary>
+    /// Monitor settings sent over DDC/CI when the profile is applied — brightness, input source.
+    /// May name monitors the profile switches off (an input switch has to reach a monitor before
+    /// it leaves the desktop). Null or empty: the profile touches no monitor settings.
+    /// </summary>
+    public List<MonitorAction>? MonitorActions { get; set; }
+}
+
+/// <summary>What a profile does to one monitor's own settings when it is applied (issues #18, #19).</summary>
+public sealed record MonitorAction
+{
+    /// <summary>Not <c>required</c>: one damaged entry must not make the whole profile file unreadable.</summary>
+    public MonitorIdentity Identity { get; init; } = null!;
+    /// <summary>Monitor brightness, 0–100 of the monitor's own range (DDC/CI VCP 0x10).</summary>
+    public int? BrightnessPercent { get; init; }
+    /// <summary>Input source to switch to (DDC/CI VCP 0x60), e.g. 0x11 for HDMI 1.</summary>
+    public uint? InputSource { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsEmpty => Identity is null || (BrightnessPercent is null && InputSource is null);
 }
 
 /// <summary>Versioned on-disk envelope (BLUEPRINT P8).</summary>
@@ -49,16 +69,32 @@ public enum DisplayMatchKind
     Match,
     MatchWithTolerance,
     Mismatch,
+    /// <summary>Not seen at all: unplugged, powered off at its button, or showing another input and dropped off the cable.</summary>
     DisplayMissing,
+    /// <summary>Plugged in and seen by Windows, but switched off. Applying the profile switches it on.</summary>
+    DisplayOff,
 }
 
 public sealed record FieldDiff(string Field, string Expected, string Actual);
+
+/// <summary>A connector this session: adapter LUID + CCD target id. Session-scoped, never persisted.</summary>
+public sealed record TargetLocation(ulong AdapterLuid, uint TargetId);
 
 public sealed record DisplayMatchResult
 {
     public required MonitorIdentity ProfileIdentity { get; init; }
     public required DisplayMatchKind Kind { get; init; }
     public List<FieldDiff> Diffs { get; init; } = [];
+
+    /// <summary>
+    /// Stable id of the live monitor this entry was paired with (active or switched off), or null.
+    /// Usually equal to <see cref="ProfileIdentity"/>'s, but not always: identical panels saved
+    /// before their ids were told apart pair up by connector or by position instead.
+    /// </summary>
+    public string? LiveStableId { get; init; }
+
+    /// <summary>Where that monitor is plugged in this session (adapter LUID, CCD target id), or null.</summary>
+    public TargetLocation? LiveTarget { get; init; }
 }
 
 /// <summary>Scored, per-field result of comparing a profile against live state — never a bare bool (BLUEPRINT P1).</summary>
@@ -74,6 +110,17 @@ public sealed record ProfileMatchResult
         UnexpectedActiveDisplays.Count == 0 &&
         Displays.All(d => d.Kind is DisplayMatchKind.Match or DisplayMatchKind.MatchWithTolerance);
 
-    /// <summary>Every display the profile needs is currently connected (though maybe not in the right mode).</summary>
+    /// <summary>
+    /// Every display the profile needs is currently connected (though maybe not in the right
+    /// mode, and maybe switched off — applying switches those on).
+    /// </summary>
     public bool IsPossible => Displays.All(d => d.Kind != DisplayMatchKind.DisplayMissing);
+
+    /// <summary>Displays the profile needs that are connected but switched off right now.</summary>
+    public IEnumerable<MonitorIdentity> SwitchedOff =>
+        Displays.Where(d => d.Kind == DisplayMatchKind.DisplayOff).Select(d => d.ProfileIdentity);
+
+    /// <summary>Displays the profile needs that Windows can't see at all right now.</summary>
+    public IEnumerable<MonitorIdentity> Missing =>
+        Displays.Where(d => d.Kind == DisplayMatchKind.DisplayMissing).Select(d => d.ProfileIdentity);
 }

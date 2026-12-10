@@ -3,6 +3,57 @@
 All notable changes to Vantage Display Manager are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 
+## [1.3.0] — 2026-12-09
+
+### Added
+- **Brightness sliders, in the window and the tray** (#18). Every display card has one, and
+  the tray menu lists a slider per screen under your profiles, so brightness is a right-click
+  away. External monitors are set over DDC/CI, scaled to each monitor's own range; a laptop's
+  built-in screen goes through Windows. While a screen is in HDR, where most monitors ignore
+  DDC/CI brightness, the slider moves Windows' SDR content brightness instead, the setting behind
+  Windows' own slider. The mouse wheel moves it 5% a notch.
+- **Profiles can set monitor brightness and switch inputs** (#19). The new **Monitor settings**
+  button on a profile card picks, per monitor, a brightness and an input (HDMI 1, DisplayPort 2
+  and so on, listed from what the monitor reports) to send each time the profile is applied. A
+  monitor the profile switches off gets its settings first, while Windows can still reach it,
+  so a profile can hand shared monitors to another computer and take the rest; a monitor that
+  stays on gets its settings once the switch is done. Inputs are only switched once Windows has
+  accepted the new arrangement, so a refused switch never strands a monitor on another computer's
+  picture, and an automatic rollback doesn't wait for a monitor that was handed away. A monitor
+  that doesn't take its settings never fails the profile: you get a warning saying which and why.
+- **`vantagectl brightness`** shows or sets brightness on one display or all of them, and
+  **`vantagectl input`** shows the inputs a monitor lists or switches to one (`hdmi1`, `dp2`,
+  `0x11`…).
+
+### Fixed
+- **A monitor switched off by another profile no longer blocks the profiles that need it**
+  (discussion #8, #19). Switching to a TV-only profile, or using Win+P, turns the other monitors off
+  while they stay plugged in, and Vantage treated them as unplugged: every profile that used
+  them was greyed out. Vantage now sees connected-but-off monitors, offers those profiles
+  ("Switches on DELL U2720Q"), and applying one switches the monitors back on, even when one
+  has moved to another port of the same GPU since. A profile is only unavailable when a monitor
+  it needs is really gone: unplugged, powered off, or showing another input. Its card and tray
+  entry say which monitor that is.
+- **Long profile names are no longer cut off** (#15). A name now wraps onto a second line,
+  with the full name on hover, and the window can be made much wider.
+- **The tray menu and hotkeys follow display changes while the window is closed.** Only the main
+  window listened for monitors being plugged in or switched on, so a tray-only Vantage could
+  offer stale profiles and refuse a hotkey for a profile that had just become possible. The tray
+  menu also looks again each time it opens.
+
+### Safety
+- DDC/CI talks straight to a monitor's firmware, and a few monitors misbehave. Every call runs
+  on one background thread, one at a time and never on the window's thread. Slider moves are
+  merged so a monitor only gets the newest value, at most one every 100 ms. A monitor that
+  stops answering is left alone for the rest of the session and can't hold up the others. A
+  monitor Vantage was talking to when it crashed is skipped from then on.
+  **Settings → Brightness sliders → Retry** asks them all again.
+- Monitors are only asked for their brightness when the displays change or the tray menu opens,
+  not on every device change. To keep Vantage from talking to monitors at all unless a profile's
+  monitor settings or a `vantagectl` command ask it to, turn **Settings → Brightness sliders** off.
+- Going back to an older version keeps your profiles, but the first change it saves drops their
+  monitor settings.
+
 ## [1.2.1] — 2026-12-09
 
 ### Changed

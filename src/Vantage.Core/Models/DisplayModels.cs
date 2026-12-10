@@ -131,10 +131,35 @@ public sealed record ReplayMode
     public required string UnionBytes { get; init; }
 }
 
+/// <summary>
+/// A monitor that is plugged in and seen by the GPU, but not part of the desktop right now:
+/// switched off by an earlier profile, by Win+P, or by Windows itself. A profile that needs it
+/// can switch it back on. A monitor powered off at its button (or one that drops off the cable
+/// while showing another input) is usually not listed here at all: Windows stops seeing it.
+/// </summary>
+public sealed record InactiveDisplay
+{
+    public required MonitorIdentity Identity { get; init; }
+    /// <summary>Session-scoped adapter LUID of the connector it is plugged into.</summary>
+    public required ulong AdapterLuid { get; init; }
+    /// <summary>Session-scoped CCD target id of that connector.</summary>
+    public required uint TargetId { get; init; }
+    public string? AdapterDevicePath { get; init; }
+    public required string OutputTechnology { get; init; }
+    /// <summary>An AV receiver with no screen behind it — see <c>AudioOnlyDisplays</c>.</summary>
+    public bool AudioOnly { get; init; }
+}
+
 /// <summary>Complete capture of the current display configuration.</summary>
 public sealed record SystemSnapshot
 {
     public required DateTimeOffset CapturedAt { get; init; }
     public required IReadOnlyList<DisplayState> Displays { get; init; }
     public required ReplayPayload Replay { get; init; }
+
+    /// <summary>
+    /// Connected monitors that are switched off. Only filled by <c>DisplayService.Capture(includeInactive: true)</c>;
+    /// empty otherwise, which every caller that only cares about the desktop can ignore.
+    /// </summary>
+    public IReadOnlyList<InactiveDisplay> Inactive { get; init; } = [];
 }
