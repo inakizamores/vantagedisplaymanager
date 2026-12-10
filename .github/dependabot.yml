@@ -16,6 +16,10 @@ updates:
       # -warnaserror). Revisit when a release targets net8.0-windows again.
       - dependency-name: H.NotifyIcon.Wpf
         versions: [">= 2.4.0"]
+      # Runtime packages follow the target framework: 9.x and later need a newer .NET
+      # than the net8.0-windows this app targets. Patch updates within 8.x still come.
+      - dependency-name: System.Management
+        versions: [">= 9.0.0"]
 
   - package-ecosystem: github-actions
     directory: "/"
