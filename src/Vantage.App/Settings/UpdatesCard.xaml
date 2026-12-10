@@ -1,0 +1,115 @@
+<UserControl
+    x:Class="Vantage.App.Settings.UpdatesCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    xmlns:core="clr-namespace:Vantage.Core.Services;assembly=Vantage.Core">
+    <UserControl.Resources>
+        <ResourceDictionary Source="SettingsResources.xaml" />
+    </UserControl.Resources>
+
+    <!-- Version and the one button anyone needs stay in the header; the rest folds away. -->
+    <ui:CardExpander x:Name="Expander" Icon="{ui:SymbolIcon ArrowSync24}">
+        <ui:CardExpander.Header>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center">
+                    <ui:TextBlock FontTypography="BodyStrong" Text="{Binding VersionText}" />
+                    <TextBlock Style="{StaticResource SettingDescription}" Text="{Binding UpdateStatus}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="12,0,8,0">
+                    <ui:ProgressRing
+                        Width="20" Height="20"
+                        Margin="0,0,12,0"
+                        IsIndeterminate="True"
+                        Visibility="{Binding IsCheckingForUpdates, Converter={StaticResource BoolToVis}}" />
+                    <ui:Button
+                        Appearance="Secondary"
+                        Icon="{ui:SymbolIcon Open24}"
+                        Content="Releases page"
+                        Visibility="{Binding CanSelfUpdate, Converter={StaticResource InverseBoolToVis}}"
+                        Command="{Binding OpenReleasesPageCommand}" />
+                    <ui:Button
+                        Appearance="Secondary"
+                        Icon="{ui:SymbolIcon ArrowSync24}"
+                        Content="Check now"
+                        IsEnabled="{Binding IsCheckingForUpdates, Converter={StaticResource InverseBool}}"
+                        Visibility="{Binding ShowCheckButton, Converter={StaticResource BoolToVis}}"
+                        Command="{Binding CheckForUpdatesCommand}"
+                        CommandParameter="{StaticResource False}" />
+                    <ui:Button
+                        Appearance="Primary"
+                        Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"
+                        Icon="{ui:SymbolIcon ArrowDownload24}"
+                        Content="Update"
+                        Visibility="{Binding HasUpdate, Converter={StaticResource BoolToVis}}"
+                        Command="{Binding InstallUpdateCommand}" />
+                </StackPanel>
+            </Grid>
+        </ui:CardExpander.Header>
+
+        <StackPanel>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Style="{StaticResource SettingTitle}" Text="Check for updates at startup" />
+                    <TextBlock Style="{StaticResource SettingDescription}" Text="Checks GitHub when Vantage starts. Nothing downloads or installs until you choose to" />
+                </StackPanel>
+                <ui:ToggleSwitch Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" IsChecked="{Binding CheckUpdatesAtStartup, Mode=TwoWay}" />
+            </Grid>
+
+            <Border Style="{StaticResource SettingsDivider}" Margin="0,14" />
+
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:TextBlock FontTypography="BodyStrong" Text="What's new" VerticalAlignment="Center" />
+                <ui:Button
+                    Grid.Column="1"
+                    Appearance="Transparent"
+                    Icon="{ui:SymbolIcon Open24}"
+                    Content="All release notes"
+                    Command="{Binding OpenReleasesPageCommand}" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding WhatsNew}" Margin="0,6,0,0" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type core:ReleaseDigest}">
+                        <StackPanel Margin="0,6,0,4">
+                            <TextBlock FontSize="13">
+                                <Run FontWeight="SemiBold" Text="{Binding Version, Mode=OneWay}" />
+                                <Run Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="{Binding Date, Mode=OneWay}" />
+                            </TextBlock>
+                            <ItemsControl ItemsSource="{Binding Changes}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="2,3,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="14" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Ellipse Width="4" Height="4" Margin="0,7,0,0" VerticalAlignment="Top" HorizontalAlignment="Left"
+                                                     Fill="{DynamicResource TextFillColorTertiaryBrush}" />
+                                            <TextBlock Grid.Column="1" FontSize="12" TextWrapping="Wrap"
+                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Margin="16,3,0,0" FontSize="12" Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                       Text="{Binding MoreText, Mode=OneWay}"
+                                       Visibility="{Binding HasMore, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ui:CardExpander>
+</UserControl>

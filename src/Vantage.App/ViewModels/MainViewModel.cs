@@ -304,6 +304,26 @@ public partial class MainViewModel : ObservableObject
 
     public bool ShowCheckButton => CanSelfUpdate && !HasUpdate;
 
+    /// <summary>The newest releases from the bundled changelog, one line per change.</summary>
+    public IReadOnlyList<ReleaseDigest> WhatsNew => _whatsNew ??= LoadWhatsNew();
+    private IReadOnlyList<ReleaseDigest>? _whatsNew;
+
+    private static IReadOnlyList<ReleaseDigest> LoadWhatsNew()
+    {
+        try
+        {
+            using var stream = typeof(MainViewModel).Assembly.GetManifestResourceStream("CHANGELOG.md");
+            if (stream is null)
+                return [];
+            using var reader = new System.IO.StreamReader(stream);
+            return ChangelogDigest.Parse(reader.ReadToEnd(), releases: 3, changesPerRelease: 4);
+        }
+        catch (Exception)
+        {
+            return [];
+        }
+    }
+
     partial void OnAvailableUpdateChanged(AvailableUpdate? value)
     {
         OnPropertyChanged(nameof(HasUpdate));
