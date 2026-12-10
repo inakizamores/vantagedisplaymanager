@@ -22,7 +22,7 @@
         <StackPanel Grid.Row="0" Margin="0,0,0,12">
             <ui:TextBlock FontTypography="Subtitle" Text="Arrange displays" />
             <TextBlock
-                Text="Drag displays to rearrange them — they snap to each other's edges. Changes are verified when you apply, and revert automatically if anything goes wrong."
+                Text="Drag displays to rearrange them. They snap to each other's edges. When you apply, Vantage checks the result and puts the old layout back if it didn't take."
                 TextWrapping="Wrap"
                 Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
         </StackPanel>

@@ -97,7 +97,7 @@ public sealed class ProfileStore
             }
 
             LastRecoveryMessage =
-                "The profile file was damaged and could not be recovered. Starting with an empty list — " +
+                "The profile file was damaged and could not be recovered. Starting with an empty list; " +
                 $"the damaged file was kept as '{Path.GetFileName(quarantined)}'.";
             return new ProfileFileEnvelope();
         }

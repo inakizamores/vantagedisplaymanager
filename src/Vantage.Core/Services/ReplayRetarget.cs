@@ -73,7 +73,7 @@ public static class ReplayRetarget
             }
         }
 
-        note = $"{string.Join(", ", names.Distinct())} moved to another connector since this profile was saved — using the new one";
+        note = $"{string.Join(", ", names.Distinct())} moved to another connector since this profile was saved, so the new one is used";
         return moves;
     }
 

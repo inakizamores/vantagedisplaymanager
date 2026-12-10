@@ -121,6 +121,13 @@
                                         Margin="0,0,20,0"
                                         ToolTip="{Binding BrightnessTooltip}"
                                         Visibility="{Binding BrightnessAvailable, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock
+                                            Text="SDR content"
+                                            FontSize="12"
+                                            Margin="0,0,8,0"
+                                            VerticalAlignment="Center"
+                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                            Visibility="{Binding IsSdrContentBrightness, Converter={StaticResource BoolToVis}}" />
                                         <ui:SymbolIcon Symbol="BrightnessHigh24" VerticalAlignment="Center" Margin="0,0,8,0" />
                                         <Slider
                                             Width="140"
@@ -225,7 +232,7 @@
                             Margin="0,6,0,0"
                             TextWrapping="Wrap"
                             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                            Text="Arrange your displays the way you like — here with Arrange, or in Windows Settings — then name the setup above and press Save current setup. Each saved profile switches everything back in one click, one hotkey, or one Start menu shortcut." />
+                            Text="Arrange your displays the way you like, here with Arrange or in Windows Settings. Then name the setup above and press Save current setup. A saved profile switches everything back from a click, a hotkey or a Start menu shortcut." />
                     </StackPanel>
                 </Border>
 
@@ -459,7 +466,7 @@
                         <StackPanel>
                             <ui:TextBlock FontTypography="BodyStrong" Text="Start with Windows" />
                             <TextBlock
-                                Text="Opens quietly in the system tray when you sign in — no window, instant profiles"
+                                Text="Starts in the system tray when you sign in, without opening a window"
                                 FontSize="12"
                                 Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
                         </StackPanel>
@@ -505,7 +512,7 @@
                         <StackPanel>
                             <ui:TextBlock FontTypography="BodyStrong" Text="Brightness sliders" />
                             <TextBlock
-                                Text="On the display cards and in the tray, read from each monitor over DDC/CI. Off, Vantage only talks to a monitor when a profile's monitor settings ask it to. A monitor that stops answering is left alone so it can't hang Vantage; Retry asks every monitor again, for example after turning DDC/CI on in its menu"
+                                Text="Sliders on the display cards and in the tray, read from each monitor over DDC/CI. When this is off, Vantage only talks to a monitor when a profile's monitor settings ask it to. A monitor that stops answering is left alone so it can't hang Vantage. Retry asks every monitor again, for example after you turn DDC/CI on in its menu"
                                 FontSize="12"
                                 TextWrapping="Wrap"
                                 Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
@@ -528,7 +535,7 @@
                         <StackPanel>
                             <ui:TextBlock FontTypography="BodyStrong" Text="Your data" />
                             <TextBlock
-                                Text="Profiles, settings, shortcut icons and the diagnostic log live in Documents\Vantage Display Manager — they survive updates and reinstalls"
+                                Text="Profiles, settings, shortcut icons and the diagnostic log live in Documents\Vantage Display Manager, so updates and reinstalls leave them alone"
                                 FontSize="12"
                                 TextWrapping="Wrap"
                                 Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
@@ -547,7 +554,7 @@
                         <StackPanel>
                             <ui:TextBlock FontTypography="BodyStrong" Text="Repair preset shortcuts" />
                             <TextBlock
-                                Text="Puts back any Start menu or desktop shortcut an update or reinstall broke — Start pins return to their spots"
+                                Text="Puts back any Start menu or desktop shortcut an update or reinstall broke. Start pins go back where they were"
                                 FontSize="12"
                                 TextWrapping="Wrap"
                                 Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
@@ -566,7 +573,7 @@
                         <StackPanel>
                             <ui:TextBlock FontTypography="BodyStrong" Text="Check for updates at startup" />
                             <TextBlock
-                                Text="A quiet look at GitHub when Vantage starts — nothing downloads or installs without you choosing it"
+                                Text="Checks GitHub when Vantage starts. Nothing downloads or installs until you choose to"
                                 FontSize="12"
                                 TextWrapping="Wrap"
                                 Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
@@ -626,7 +633,7 @@
                     FontSize="12"
                     Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                     TextWrapping="Wrap"
-                    Text="Every profile switch is verified — if a change doesn't take effect correctly, your previous setup is restored automatically." />
+                    Text="Every profile switch is checked afterwards. If a change didn't take, your previous setup is put back." />
             </StackPanel>
         </ScrollViewer>
     </Grid>

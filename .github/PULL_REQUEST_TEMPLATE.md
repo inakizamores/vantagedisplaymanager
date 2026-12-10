@@ -14,5 +14,5 @@
 ## Checklist
 
 - [ ] `dotnet build Vantage.sln -c Release` passes with no new warnings
-- [ ] Follows the design principles in [docs/BLUEPRINT.md](../docs/BLUEPRINT.md) (P1–P10) — especially: no `Thread.Sleep` orchestration, verify setters by re-query, never persist session-scoped display IDs
+- [ ] Follows the design principles in [docs/BLUEPRINT.md](../docs/BLUEPRINT.md) (P1 to P10), especially: no `Thread.Sleep` orchestration, verify setters by re-query, never persist session-scoped display IDs
 - [ ] CHANGELOG.md updated (user-visible changes only)

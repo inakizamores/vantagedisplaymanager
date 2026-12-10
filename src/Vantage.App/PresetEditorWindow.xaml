@@ -16,7 +16,7 @@
     <StackPanel Margin="24,16,24,20">
         <ui:TextBlock FontTypography="Subtitle" Text="New preset" Margin="0,0,0,4" />
         <TextBlock
-            Text="Pick the mode each display should use. The preset is created from your current arrangement — nothing changes until you apply it."
+            Text="Pick the mode each display should use. The preset starts from your current arrangement, and nothing changes until you apply it."
             TextWrapping="Wrap"
             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
             Margin="0,0,0,16" />

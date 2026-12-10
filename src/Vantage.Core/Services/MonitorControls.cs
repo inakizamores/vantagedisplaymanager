@@ -209,7 +209,7 @@ public sealed class MonitorControls
         {
             return hdr
                 ? basic with { Brightness = BrightnessKind.SdrContent, BrightnessPercent = NitsToPercent(d.Hdr.SdrWhiteLevelNits!.Value) }
-                : basic with { Note = "Stopped answering DDC/CI earlier — Settings → Brightness sliders → Retry to try again" };
+                : basic with { Note = "Stopped answering DDC/CI earlier. Settings → Brightness sliders → Retry asks it again" };
         }
 
         var wantCaps = askForInputs && !_listedInputs.ContainsKey(key);
@@ -258,7 +258,7 @@ public sealed class MonitorControls
         {
             Note = reading is null
                 ? "Couldn't reach this monitor over DDC/CI"
-                : "This monitor doesn't answer DDC/CI — it may need DDC/CI switched on in its own menu, or the cable, dock or adapter may block it",
+                : "This monitor doesn't answer DDC/CI. It may need DDC/CI switched on in its own menu, or a cable, dock or adapter may be blocking it",
         };
     }
 

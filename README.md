@@ -5,11 +5,11 @@
   <img src="docs/assets/vantage-lockup.png" width="340" alt="Vantage Display Manager" />
 </picture>
 
-### Display profiles for Windows 11 that actually stick.
+### Display profiles for Windows 11 that stay put.
 
-Save a complete display setup — layout, resolution, refresh rate, HDR, color depth, scaling —
-and switch back to it in one click, one hotkey, or one scripted command.
-Every switch is verified, and reverts itself if it fails.
+Save a whole display setup (layout, resolution, refresh rate, HDR, color depth, scaling)
+and switch back to it from a click, a hotkey or a script.
+Each switch is checked afterwards and undone if it didn't take.
 
 <br />
 
@@ -36,38 +36,38 @@ Every switch is verified, and reverts itself if it fails.
 
 ## Why Vantage
 
-Tools like HeliosDisplayManagement and DisplayMagician pioneered display profiles on Windows —
-and taught everyone the failure modes: profiles that break after every driver update, switches
-that hang for 30 seconds, monitors that lose their identity when replugged. Vantage was
-designed from a [deep study of those codebases](docs/BLUEPRINT.md) to keep the good ideas and
-engineer out the quirks.
+HeliosDisplayManagement and DisplayMagician were the first tools to do display profiles on
+Windows, and they also showed where it goes wrong: profiles that break after a driver update,
+switches that hang for 30 seconds, monitors that lose their identity when replugged. Vantage
+started from a [close reading of those codebases](docs/BLUEPRINT.md), keeping what worked and
+designing around what didn't.
 
-The name is the idea: two displays angled toward one seat, and everything about that view saved
-as a thing you can return to.
+The name comes from the logo: two displays angled toward one seat, and that view saved so you
+can get back to it.
 
 ## What it does today
 
 | | |
 |---|---|
-| 🖥️ **Display profiles** | Capture layout, resolution, refresh rate, rotation, primary display, per-monitor scaling, HDR state, SDR white level, and GPU output color depth — re-apply it all in one verified transition |
-| ✅ **Verified switching, automatic recovery** | Every change is validated first, applied, then read back from Windows and confirmed. Hard failures restore your previous setup automatically — no confirmations, no countdowns, no black-screen strandings |
-| 🎛️ **Preset editor** | Build "Ultra Wide", "Cinema", "Racing HDR" variants from dropdowns validated against your driver's real mode list — no round-trip through Windows Settings |
-| 🧭 **Layout editor** | Drag displays to rearrange them, Windows Settings style, with edge snapping — applied through the verified engine |
-| 🔆 **Brightness, one right-click away** | A brightness slider for every screen, on its card and in the tray menu: DDC/CI for external monitors, Windows' own control for a laptop panel, and Windows' SDR content brightness while a screen is in HDR, where most monitors ignore DDC/CI. Drag as fast as you like — the monitor only ever gets the newest value |
-| 🔀 **Input switching per profile** | A profile can set each monitor's brightness and switch its input (HDMI, DisplayPort, USB-C) when it's applied — including monitors it switches off, which get their input switched first, so one profile can hand shared monitors to another computer and take the rest back |
-| 🔌 **Switched-off monitors come back** | A monitor that another profile or Win+P switched off is still plugged in, and Vantage knows it: profiles that need it stay available ("Switches on DELL U2720Q") and applying one turns it back on, even after a move to another port. Only a monitor that's unplugged, powered down or showing another input makes a profile unavailable — and the card says which |
-| 🔊 **AV receivers keep their audio** | A receiver used for HDMI audio is a screen to Windows, and switching that screen off takes the sound with it. Vantage recognizes one with nothing plugged into it, keeps it out of every profile and switched on, and parks it at a corner of the desktop the cursor can't reach. A real TV behind the receiver is managed like any monitor; one switch in Settings turns it all off |
-| 🗂️ **Archive folders** | Changing desks for a while? Move a whole setup's profiles into a named folder and restore them — hotkeys and shortcuts included — when it comes back |
-| ⌨️ **Global hotkeys** | Assign a key combo to any profile; works system-wide even when Vantage runs tray-only |
-| 📌 **Start menu shortcuts** | Turn any preset into a Start menu (or desktop) shortcut carrying its own monitor-layout icon — or one you pick. Opening it switches displays without opening the app: the launched process lives about 35 ms, because the fast paths run before WPF is ever loaded |
-| 🎨 **HDR + color depth done right** | Windows 11 24H2 HDR API with legacy fallback, and output bpc pinned per profile via the GPU's own API (10 bpc for HDR, strictly 8 bpc for SDR) — no more washed-out colors from depth stuck between modes |
-| 🧬 **Profiles that survive** | Monitors identified by EDID serial, and by the port they're plugged into when a vendor gives identical panels the same serial — profiles survive reboots, driver updates, port swaps, and hybrid-GPU adapter shuffles |
-| 💾 **Reinstall-proof data** | Profiles and settings are plain JSON in `Documents\Vantage Display Manager` — survive uninstalls, copy to a new PC as one folder, ride along with OneDrive |
-| 🪟 **Native Windows 11** | Real OS window frame and caption buttons, Mica, dark/light theme, and your exact accent palette from Personalization |
-| 🫥 **Tray-first** | Instant start, quiet sign-in launch ("Start with Windows"), profiles one right-click away |
-| 🔄 **Updates itself** | Checks its own GitHub releases quietly at launch, shows you the release notes, then downloads and restarts. Profiles, shortcuts and settings live outside the install folder, so an update never touches them |
-| 🧪 **Tested engine** | Engine test suite runs over display-state fixtures recorded from real hardware, in CI on every push |
-| ⌨️ **Fully scriptable** | The `vantagectl` CLI mirrors everything, with JSON output and meaningful exit codes |
+| **Display profiles** | Saves layout, resolution, refresh rate, rotation, primary display, per-monitor scaling, HDR state, SDR white level and GPU output color depth, and puts it all back in one checked transition |
+| **Checked switching, automatic undo** | Every change is validated, applied, then read back from Windows and compared. If something important didn't take, your previous setup comes back on its own, with no confirmation dialog or countdown |
+| **Preset editor** | Build variants like "Ultra Wide", "Cinema" or "Racing HDR" from dropdowns filled with the modes your driver really offers, without going through Windows Settings |
+| **Layout editor** | Drag displays into place, as in Windows Settings, with edge snapping. The result goes through the same checked engine |
+| **Brightness from the tray** | A brightness slider for every screen, on its card and in the tray menu. External monitors use DDC/CI, a laptop panel uses Windows' own control, and a screen in HDR uses Windows' SDR content brightness, since most monitors ignore DDC/CI there. However fast you drag, the monitor only gets the latest value |
+| **Input switching per profile** | A profile can set each monitor's brightness and switch its input (HDMI, DisplayPort, USB-C) when it's applied. Monitors the profile switches off get their input switched first, so one profile can hand shared monitors to another computer and keep the rest |
+| **Switched-off monitors come back** | A monitor that another profile or Win+P switched off is still plugged in, and Vantage knows that. Profiles that need it stay available ("Switches on DELL U2720Q"), and applying one turns it back on, even if it moved to another port. A profile is only unavailable when a monitor is unplugged, powered down or showing another input, and its card names that monitor |
+| **AV receivers keep their audio** | To Windows, a receiver used for HDMI audio is a screen, and switching that screen off cuts the sound. Vantage spots a receiver with nothing behind it, keeps it on and out of every profile, and parks it at a corner of the desktop the cursor can't reach. A real TV behind the receiver is handled like any monitor, and one switch in Settings turns this off |
+| **Archive folders** | Moving desks for a while? Put a whole setup's profiles in a named folder, and restore them (hotkeys and shortcuts included) when you're back |
+| **Global hotkeys** | Give any profile a key combination. It works anywhere, even with Vantage only in the tray |
+| **Start menu shortcuts** | Turn any preset into a Start menu or desktop shortcut with its own monitor-layout icon, or an icon you pick. Opening it switches displays without opening the app. The launched process lives about 35 ms, because it finishes before WPF is ever loaded |
+| **HDR and color depth** | Uses the Windows 11 24H2 HDR API, with a fallback for older builds, and sets output bit depth per profile through the GPU's own API (10 bpc for HDR, 8 bpc for SDR), so colors don't wash out from a depth left over from the other mode |
+| **Profiles that last** | Monitors are identified by EDID serial, plus the port they're on when a vendor gives identical panels the same serial. Profiles keep working across reboots, driver updates, port swaps and hybrid-GPU adapter changes |
+| **Data outside the app** | Profiles and settings are plain JSON in `Documents\Vantage Display Manager`. They survive uninstalling, move to a new PC as one folder, and can sync with OneDrive |
+| **Windows 11 look** | The real OS window frame and caption buttons, Mica, dark and light themes, and your accent colors from Personalization |
+| **Lives in the tray** | Starts fast, can start quietly at sign-in ("Start with Windows"), and keeps profiles a right-click away |
+| **Updates itself** | Checks its GitHub releases at launch, shows you the release notes, then downloads and restarts. Profiles, shortcuts and settings live outside the install folder, so updates never touch them |
+| **Tested engine** | The engine's tests run over display states recorded from real hardware, in CI on every push |
+| **Scriptable** | The `vantagectl` CLI covers everything the app does, with JSON output and exit codes you can check |
 
 ## Install
 
@@ -75,45 +75,45 @@ as a thing you can return to.
 
 | File | For |
 |---|---|
-| `Vantage-Setup.exe` | **Recommended.** Installs per-user (no admin), Start Menu shortcut, updates cleanly |
-| `Vantage-<version>-win-x64-portable.zip` | No install: unzip anywhere and run `Vantage.exe`. Fully self-contained — no .NET required |
-| `Vantage-<version>-win-x64-lite.zip` | Small download if you already have the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) |
+| `Vantage-Setup.exe` | **Recommended.** Installs for your user only (no admin), adds a Start menu shortcut, and updates cleanly |
+| `Vantage-<version>-win-x64-portable.zip` | No install: unzip anywhere and run `Vantage.exe`. Everything is included, so .NET isn't needed |
+| `Vantage-<version>-win-x64-lite.zip` | A small download if you already have the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) |
 
-> **SmartScreen note:** binaries are not yet code-signed, so Windows may show
-> "Windows protected your PC" on first run. Click **More info → Run anyway**, and verify the
-> SHA-256 against `checksums.txt` if in doubt. Signing is in progress — see the
+> **SmartScreen:** the binaries aren't code-signed yet, so Windows may show "Windows protected
+> your PC" the first time. Click **More info → Run anyway**, and check the SHA-256 against
+> `checksums.txt` if you want to be sure. Signing is in progress; see the
 > [code signing policy](#code-signing-policy).
 
-**Requirements:** Windows 10 20H2+ (Windows 11 recommended — HDR features use the 24H2 APIs
-when available). x64. No administrator rights needed, ever. Color-depth control currently
-requires an NVIDIA GPU (AMD/Intel planned); everything else works on any GPU. Monitor
-brightness and input switching need a monitor with DDC/CI switched on (most have it; some ship
-with it off in their menu).
+**Requirements:** Windows 10 20H2 or later (Windows 11 recommended, since the HDR features use
+the 24H2 APIs when they're there). x64. Never needs administrator rights. Color-depth control
+needs an NVIDIA GPU for now (AMD and Intel are planned); everything else works on any GPU.
+Monitor brightness and input switching need a monitor with DDC/CI switched on. Most have it,
+though some ship with it off in their menu.
 
 ## Quick start
 
-1. Arrange your displays the way you like (the **Arrange** editor or Windows Settings — either works).
-2. Type a name → **Save current setup**.
-3. Want variants (different resolution, refresh, or HDR)? **New preset…** builds them from
-   dropdowns — HDR presets automatically pin 10 bpc output, SDR presets pin 8 bpc.
+1. Arrange your displays the way you like, in the **Arrange** editor or in Windows Settings.
+2. Type a name and press **Save current setup**.
+3. Want variants with another resolution, refresh rate or HDR? **New preset…** builds them
+   from dropdowns. HDR presets set 10 bpc output and SDR presets 8 bpc.
 4. Switch from the app, the tray menu, a **hotkey** (keyboard button on each profile card), a
-   **Start menu shortcut** (pin button on each profile card), or a script. Every apply is
-   verified; failures revert automatically.
-5. Setup drifted? The **overwrite** button on any profile card re-syncs it to your current
-   setup in one click.
-6. Want a profile to set brightness or switch a monitor's input too? The **Monitor settings**
-   button (sun icon) on its card picks them per monitor — see [Monitor settings](#monitor-settings).
+   **Start menu shortcut** (pin button on each profile card) or a script. Every switch is
+   checked, and one that fails is undone.
+5. Setup changed since you saved it? The **overwrite** button on a profile card updates it to
+   what you have now.
+6. Want a profile to set brightness or switch a monitor's input as well? Use the **Monitor
+   settings** button (sun icon) on its card. See [Monitor settings](#monitor-settings).
 
 <div align="center">
 <table>
 <tr>
 <td align="center" width="50%">
 <img src="docs/assets/screenshot-layout.png" width="430" alt="The Arrange displays editor, with two displays being dragged into position" />
-<br /><sub><b>Arrange</b> — drag displays, snap to edges, applied through the verified engine</sub>
+<br /><sub><b>Arrange:</b> drag displays, snap to edges, apply through the checked engine</sub>
 </td>
 <td align="center" width="50%">
 <img src="docs/assets/screenshot-preset.png" width="350" alt="The New preset dialog, with resolution and refresh rate dropdowns per display" />
-<br /><sub><b>New preset</b> — modes validated against your driver's real mode list</sub>
+<br /><sub><b>New preset:</b> only modes your driver really offers</sub>
 </td>
 </tr>
 </table>
@@ -126,97 +126,98 @@ with it off in their menu).
 <tr>
 <td align="center" width="50%">
 <img src="docs/assets/screenshot-tray.png" width="330" alt="The tray menu: profiles, then a brightness slider for each screen" />
-<br /><sub><b>Tray</b> — profiles, then a brightness slider per screen</sub>
+<br /><sub><b>Tray:</b> profiles, then a brightness slider per screen</sub>
 </td>
 <td align="center" width="50%">
 <img src="docs/assets/screenshot-monitor-settings.png" width="400" alt="The Monitor settings dialog, with a brightness and an input to switch to for each monitor of a profile" />
-<br /><sub><b>Monitor settings</b> — brightness and input, sent when the profile is applied</sub>
+<br /><sub><b>Monitor settings:</b> brightness and input, sent when the profile is applied</sub>
 </td>
 </tr>
 </table>
 </div>
 
 Brightness and input switching talk to the monitor itself over **DDC/CI**, the same channel
-its own buttons use. No drivers, no admin rights. Each profile can carry, per monitor:
+its own buttons use. There are no drivers to install and no admin rights involved. For each
+monitor, a profile can carry:
 
-- **Brightness** — sent each time the profile is applied (the monitor's own backlight, so a
-  "Night" profile can dim everything at once).
-- **Switch input** — HDMI 1, DisplayPort 2, USB-C… listed from what the monitor reports.
-  Monitors the profile switches off get their input switched *before* they leave the desktop,
-  while Windows can still reach them. That is how one profile hands three monitors to a Mac on
-  the same desk and keeps two for Windows; its twin profile switches them back.
+- **Brightness**, sent each time the profile is applied. It's the monitor's own backlight, so
+  a "Night" profile can dim everything at once.
+- **An input to switch to**, such as HDMI 1, DisplayPort 2 or USB-C, from the list the
+  monitor reports. Monitors the profile switches off get their input switched *before* they
+  leave the desktop, while Windows can still reach them, and only once Windows has accepted the
+  new layout. That's how one profile hands three monitors to a Mac on the same desk and keeps
+  two for Windows, while its twin profile switches them back.
 
-A monitor that doesn't take a setting never fails the profile: you get a warning naming it.
-If a monitor shows no slider, turn **DDC/CI** on in its own on-screen menu, and connect it
+A monitor that doesn't take a setting never fails the profile; you get a warning naming it.
+If a monitor shows no slider, turn **DDC/CI** on in its on-screen menu, and connect it
 directly rather than through a dock, KVM or adapter, which often block it. A monitor that
-stops answering is left alone so it can't hang Vantage; **Settings → Brightness sliders →
-Retry** asks again, and turning that setting off keeps Vantage from talking to monitors except
-for a profile's monitor settings. Some monitors, LG UltraGear among them, switch inputs through a vendor command
-Windows can't send; brightness still works on them.
+stops answering is left alone so it can't hang Vantage. **Settings → Brightness sliders →
+Retry** asks again, and turning that setting off stops Vantage from talking to monitors except
+for a profile's monitor settings. Some monitors, LG UltraGear among them, switch inputs through
+a vendor command Windows can't send, though brightness still works on them.
 
 ### Start menu shortcuts
 
-The pin button on any profile card turns that preset into a real Windows shortcut. Choose the
-Start menu, the desktop, or both; the icon defaults to the preset's own monitor-layout
-thumbnail, rendered as a full multi-resolution `.ico`, and you can point it at any image,
-`.ico`, or program instead.
+The pin button on a profile card turns that preset into a real Windows shortcut. Choose the
+Start menu, the desktop or both. The icon defaults to the preset's monitor-layout thumbnail,
+rendered as a full multi-resolution `.ico`, and you can point it at any image, `.ico` or
+program instead.
 
-Start menu shortcuts land in the All apps root, listed alongside your other apps — not inside a
-folder you have to expand (there's a checkbox if you'd rather group them). Typing the preset's
-name into Start and pressing Enter switches your displays. Nothing opens: the shortcut runs
+Start menu shortcuts go in the root of All apps, next to your other apps, rather than in a
+folder you have to expand (there's a checkbox if you'd rather group them). Type the preset's
+name into Start, press Enter, and your displays switch. Nothing opens. The shortcut runs
 
 ```text
 Vantage.exe --apply <profile id>
 ```
 
-which takes one of two paths. If Vantage is already in the tray, the launched process hands the
-request over a named pipe and exits — the warm instance already has the display service loaded,
-so it does the switch. If nothing is running, the profile is applied head-on and the process
-exits.
+which goes one of two ways. If Vantage is already in the tray, the new process passes the
+request over a named pipe and exits, and the running instance, which already has the display
+service loaded, does the switch. If nothing is running, the new process applies the profile
+itself and exits.
 
-Both paths are decided in `Program.Main` **before any WPF type is touched**, which is the whole
-trick: constructing the WPF `Application` and merging the theme dictionaries costs ~90 ms, and
-a process that will never draw anything shouldn't pay it. Measured on the installed build:
+Both cases are decided in `Program.Main` **before any WPF type is touched**. Creating the WPF
+`Application` and merging the theme dictionaries costs about 90 ms, which a process that never
+draws anything has no reason to pay. Measured on the installed build:
 
 | Path | Time |
 |---|---|
 | Handover to a running instance (whole process lifetime) | ~36 ms |
 | Named-pipe round trip alone | ~3 ms |
-| Cold start, no instance running, up to profile resolution | ~166 ms |
+| Cold start, no instance running, up to finding the profile | ~166 ms |
 
-Everything is per-user; no shortcut ever needs administrator rights.
+Everything is per-user, and no shortcut ever needs administrator rights.
 
-Deleting a profile takes its shortcuts and generated icon with it, and uninstalling Vantage
-removes them all rather than leaving dead entries in the Start menu.
+Deleting a profile removes its shortcuts and generated icon, and uninstalling Vantage removes
+them all instead of leaving dead entries in the Start menu.
 
-Shortcuts are also kept working for the life of the install. A `.lnk` records an absolute path,
-so an update, a move, or a reinstall elsewhere would normally break every one of them; Vantage
-re-points them at itself from Velopack's after-install and after-update hooks, and again on each
-launch for moves those hooks don't see. Repairs happen **in place**, so a shortcut you pinned to
-Start stays pinned and keeps its icon. One thing that is never undone: a shortcut you delete
-yourself stays deleted.
+Shortcuts also keep working for as long as Vantage is installed. A `.lnk` stores an absolute
+path, so an update, a move or a reinstall somewhere else would normally break all of them.
+Vantage points them back at itself from Velopack's after-install and after-update hooks, and
+again at each launch for moves those hooks don't see. Repairs happen **in place**, so a shortcut
+you pinned to Start stays pinned and keeps its icon. A shortcut you delete yourself stays
+deleted.
 
 ### Updating
 
-Vantage checks its own [GitHub releases](https://github.com/inakizamores/vantagedisplaymanager/releases)
-in the background at launch. Nothing interrupts you — the card at the bottom of **Settings**
-simply changes from *Check for updates* to *Update* when there's something new. Choosing it shows
-that version's release notes, then downloads with a progress bar and restarts into the new build.
+Vantage checks its [GitHub releases](https://github.com/inakizamores/vantagedisplaymanager/releases)
+in the background at launch. Nothing pops up: the card at the bottom of **Settings** changes
+from *Check for updates* to *Update* when there's a new version. Choosing it shows that
+version's release notes, then downloads with a progress bar and restarts into the new build.
 
-Updates are **delta downloads**: moving from one release to the next transfers only the files
-that actually changed, typically a couple of MB rather than the ~75 MB full package. The full
-package is published alongside it, so a client that can't apply a delta — or is coming from an
-older version — falls back to it automatically.
+Updates are **delta downloads**. Going from one release to the next transfers only the files
+that changed, usually a couple of MB instead of the ~75 MB full package. The full package is
+published too, and a copy that can't use the delta, or is coming from an older version, falls
+back to it.
 
-Release notes are extracted from [CHANGELOG.md](CHANGELOG.md) by the release workflow and embedded
-in the update package, so the app shows exactly what the release page shows, without calling the
+The release workflow takes the release notes from [CHANGELOG.md](CHANGELOG.md) and puts them in
+the update package, so the app shows the same notes as the release page without calling the
 GitHub API.
 
-Nothing you own lives in the install folder — profiles, settings and shortcut icons are in
-`Documents\Vantage Display Manager`, and preset shortcuts are re-pointed at the new build by the
-after-update hook. An update is refused while a display change is in flight rather than swapping
-the app out mid-switch. The portable build isn't managed by Velopack, so it says so and links you
-to the releases page instead.
+Nothing of yours lives in the install folder. Profiles, settings and shortcut icons are in
+`Documents\Vantage Display Manager`, and the after-update hook points preset shortcuts at the
+new build. Vantage won't update in the middle of a display change. The portable build isn't
+managed by Velopack, so it says so and links to the releases page instead.
 
 ### CLI
 
@@ -241,10 +242,10 @@ vantagectl variant …             Create a preset variant of the current setup
 vantagectl snapshot              Full state dump (diagnostics / test fixtures)
 ```
 
-Add `--json` to `list`, `profiles`, `active`, `archived`, or `brightness` for machine-readable
-output. `list` also shows monitors that are connected but switched off, marked `[off]`.
+Add `--json` to `list`, `profiles`, `active`, `archived` or `brightness` for output a script
+can read. `list` also shows monitors that are connected but switched off, marked `[off]`.
 
-`Vantage.exe` itself takes three switches (plus `--help`), the ones shortcuts and the
+`Vantage.exe` itself takes three switches (plus `--help`), which the shortcuts and the
 sign-in entry use:
 
 ```text
@@ -258,42 +259,42 @@ didn't install, and 3 on failure.
 
 ## How it works
 
-The engine is built on the Windows CCD API (`QueryDisplayConfig` / `SetDisplayConfig`) with a
-normalized, versioned profile schema on top:
+The engine uses the Windows CCD API (`QueryDisplayConfig` / `SetDisplayConfig`), with a
+normalized, versioned profile format on top.
 
-- **Identity** — monitors are keyed by EDID vendor + product + serial read from the PnP
-  registry, with instance-ID fallback. Because a serial is only as unique as the vendor made
-  it — identical panels of one model often share one — ids are resolved across the whole
-  display set, and the ones that collide get the GPU connector they're attached to appended.
-  Only colliding ids change, so a machine that never had a collision keeps exactly the ids it
-  had. Profiles written before this are re-keyed on load, and matching pairs profile displays
-  to live ones strictly one-to-one. Adapter LUIDs (which change every boot) are re-mapped by
-  adapter device path at apply time.
-- **Matching** — "is this profile active?" is a per-field semantic comparison with explicit
-  tolerances (59.94 Hz ≈ 60 Hz), never a raw struct comparison. A mismatch tells you *what*
-  differs.
-- **Applying** — validate (`SDC_VALIDATE`) → apply → settle with deadline → per-display
-  DPI/HDR/color-depth/SDR-white with verify-by-re-query → final re-capture and match →
-  automatic rollback on hard failure. When the same displays stay active, the topology replay
-  is skipped and modes are reconciled in a single staged desktop transition.
-- **Switched-off monitors** — capture also asks Windows for every *available* target that isn't
-  active, so a monitor that is plugged in but off counts as present. Applying replays the saved
-  topology, which switches it on; if it has moved to another connector of the same GPU, the
-  replay is re-targeted to where it is now, and the whole move is dropped rather than guessed
-  when two monitors would claim one connector.
-- **Monitor controls** — DDC/CI through Windows' monitor configuration API (`dxva2`), every
-  call serialized on one worker thread with a per-call time limit. Slider writes coalesce to the
-  newest value, spaced 100 ms apart. A hung monitor is abandoned for the session without
-  stalling the others, and a crash marker skips a monitor that took the app down. HDR screens
-  use the SDR white level; laptop panels use WMI.
-- **Vendor APIs** — a minimal source-only NVAPI binding covers what Windows can't (output
-  color depth), loaded only when the NVIDIA driver is present.
-- **Your data** — plain JSON in `Documents\Vantage Display Manager`; survives reinstalls,
-  moves to a new PC by copying one folder.
+- **Identity.** Monitors are keyed by EDID vendor, product and serial, read from the PnP
+  registry, with the instance ID as a fallback. A serial is only as unique as the vendor made
+  it, and identical panels of one model often share one, so ids are worked out across the
+  whole set of displays, and the ones that collide get their GPU connector added. Only
+  colliding ids change, so a machine that never had a collision keeps the ids it had. Older
+  profiles are re-keyed when they load, and matching pairs profile displays with live ones
+  strictly one to one. Adapter LUIDs change every boot, so they're mapped again by adapter
+  device path when a profile is applied.
+- **Matching.** "Is this profile active?" compares field by field with explicit tolerances
+  (59.94 Hz ≈ 60 Hz), never raw structs. A mismatch tells you *what* differs.
+- **Applying.** Validate (`SDC_VALIDATE`), apply, wait for Windows to settle (with a deadline),
+  then set DPI, HDR, color depth and SDR white per display, reading each back. Finally the
+  whole state is captured again and compared, and a hard failure rolls back. When the same
+  displays stay on, the topology replay is skipped and the modes change in one staged desktop
+  transition.
+- **Switched-off monitors.** A capture also asks Windows for every *available* target that
+  isn't active, so a monitor that's plugged in but off counts as present. Applying replays the
+  saved topology, which switches it on. If the monitor moved to another connector on the same
+  GPU, the replay is pointed at where it is now, and if two monitors would claim one connector
+  the move is dropped instead of guessed.
+- **Monitor controls.** DDC/CI goes through Windows' monitor configuration API (`dxva2`). Every
+  call runs on one worker thread, one at a time, with a time limit. Slider moves are merged
+  into the newest value and sent at most every 100 ms. A monitor that hangs is dropped for the
+  session without holding up the others, and a crash marker skips a monitor that took the app
+  down. HDR screens use the SDR white level, and laptop panels use WMI.
+- **Vendor APIs.** A small source-only NVAPI binding covers what Windows can't (output color
+  depth), and it only loads when the NVIDIA driver is there.
+- **Your data.** Plain JSON in `Documents\Vantage Display Manager`. It survives reinstalls, and
+  copying that one folder moves it to a new PC.
 
-The full design — including the research on DisplayMagician, Helios, Monitorian, twinkle-tray,
-HDRTray, and friends that informed it — lives in [docs/BLUEPRINT.md](docs/BLUEPRINT.md) and
-[docs/research/](docs/research/).
+The full design, along with the research into DisplayMagician, Helios, Monitorian,
+twinkle-tray, HDRTray and others that shaped it, is in [docs/BLUEPRINT.md](docs/BLUEPRINT.md)
+and [docs/research/](docs/research/).
 
 ## Building from source
 
@@ -304,18 +305,18 @@ dotnet build Vantage.sln
 dotnet test
 ```
 
-Requires the .NET 8 SDK. `src/Vantage.App` is the WPF app, `src/Vantage.Cli` the CLI,
+Needs the .NET 8 SDK. `src/Vantage.App` is the WPF app, `src/Vantage.Cli` the CLI,
 `src/Vantage.Core` the engine, `src/Vantage.Interop` the hand-written Win32/CCD/NVAPI layer,
-`tests/` the engine test suite. Releases ship automatically when a `v*` tag is pushed
+and `tests/` the engine tests. Pushing a `v*` tag builds and publishes a release
 (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## Brand
 
 <img src="docs/assets/vantage-mark-512.png" width="72" align="left" hspace="4" vspace="6" alt="" />
 
-The mark is two display panels angled inward as if seen from above. The gap between them is
-where you sit — the vantage point. It resolves to a legible V at 16 px, which is where a
-tray-first app spends most of its life.
+The mark is two display panels angled inward, seen from above. The gap between them is where
+you sit, the vantage point. At 16 px it still reads as a V, which matters for an app that
+spends most of its time in the tray.
 
 <br clear="left" />
 
@@ -325,12 +326,11 @@ tray-first app spends most of its life.
 | Active panel | `#5CE1FF` |
 | Idle panel | `#FFFFFF` |
 
-[`docs/assets/vantage-mark.svg`](docs/assets/vantage-mark.svg) is the vector source of truth.
-Every raster asset — the multi-resolution `.ico`, the README lockups, the release banner, the
-social card, and the 493×58 installer splash — is generated from one geometry definition.
-Icons at or below 32 px use a purpose-drawn variant of the mark rather than a shrunk copy of
-it, because the cyan panel loses its contrast against the tile once it is a couple of pixels
-wide:
+[`docs/assets/vantage-mark.svg`](docs/assets/vantage-mark.svg) is the vector original. Every
+raster asset (the multi-resolution `.ico`, the README lockups, the release banner, the social
+card and the 493×58 installer splash) is generated from one geometry definition. Icons at
+32 px and below use a variant drawn for that size instead of a shrunk copy, because the cyan
+panel loses its contrast against the tile once it's only a couple of pixels wide:
 
 ```powershell
 pwsh build/make-branding.ps1
@@ -339,33 +339,33 @@ pwsh build/make-branding.ps1
 ## Roadmap
 
 **Next up**
-- 🎯 **Per-app automation** — "when this game launches: 240 Hz + HDR on; revert when it
-  exits" via process events (no launcher catalogs, no polling)
+- **Per-app automation:** "when this game launches, 240 Hz and HDR on; back when it exits",
+  driven by process events (no launcher catalogs, no polling)
 
 **Then**
-- ⏰ Time & event triggers — sunrise/sunset, dock/undock, resume from sleep
-- 🔊 Audio device switching per profile
-- 🌡️ More monitor controls per profile — contrast, color presets, volume (DDC/CI)
-- 📦 winget package (`winget install vantage`) and code signing (kills the SmartScreen warning)
+- Time and event triggers: sunrise and sunset, dock and undock, resume from sleep
+- Audio device switching per profile
+- More monitor controls per profile over DDC/CI: contrast, color presets, volume
+- A winget package (`winget install vantage`) and code signing, which ends the SmartScreen warning
 
 **Later**
-- 🕹️ NVIDIA Surround / AMD Eyefinity spanning — deliberately last: it's the #1 crash source
-  in every incumbent, so it only ships with the full validate/verify/rollback treatment
-- 🎨 AMD (ADLX) and Intel (IGCL) color-depth backends
-- 🪟 Window-layout capture/restore, per-profile wallpaper
-- 💻 ARM64 builds
+- NVIDIA Surround / AMD Eyefinity spanning. This comes last on purpose: it's the biggest source
+  of crashes in the existing tools, so it only ships with full validate, verify and rollback
+- AMD (ADLX) and Intel (IGCL) color-depth support
+- Saving and restoring window layouts, and wallpaper per profile
+- ARM64 builds
 
-**Shipped so far** — see the [changelog](CHANGELOG.md): verified profile engine with automatic
-rollback (0.1.x), preset editor + hotkeys + layout editor + layout thumbnails + engine tests
-(0.2.x), per-profile GPU color depth + profile overwrite (0.3.x), rebrand + generated asset
-pipeline (0.4.x), Start menu preset shortcuts + in-app updates + the no-sleep apply engine
-(0.6.x), crash logging + tray failure notifications + live theme switching + first-run and
-settings polish (1.0), archive folders (1.1), AV receivers kept on for audio (1.2),
-brightness sliders + per-profile input switching + switched-off monitors switched back on (1.3).
+**Shipped so far** (see the [changelog](CHANGELOG.md)): the checked profile engine with
+automatic rollback (0.1), preset editor, hotkeys, layout editor, layout thumbnails and engine
+tests (0.2), per-profile GPU color depth and profile overwrite (0.3), the rebrand and generated
+assets (0.4), Start menu preset shortcuts, in-app updates and an apply engine without blind
+waits (0.6), crash logging, tray failure notifications, live theme switching and first-run and
+settings polish (1.0), archive folders (1.1), AV receivers kept on for audio (1.2), and
+brightness sliders, per-profile input switching and switched-off monitors switched back on (1.3).
 
 ## Credits
 
-Vantage stands on the shoulders of open-source pioneers:
+Vantage builds on the work of these open-source projects:
 [HeliosDisplayManagement](https://github.com/falahati/HeliosDisplayManagement) ·
 [DisplayMagician](https://github.com/terrymacdonald/DisplayMagician) ·
 [Monitorian](https://github.com/emoacht/Monitorian) ·

@@ -565,7 +565,7 @@ internal static class Program
                 return 3;
             }
             Console.WriteLine($"  {state.Name}: reports input {(state.CurrentInput is { } c ? $"{VcpCapabilities.InputName(c)} (0x{c:X2})" : "unknown")}" +
-                              " — many monitors report this wrongly");
+                              " (many monitors report this wrongly)");
             Console.WriteLine(state.ListedInputs.Count > 0
                 ? $"  It lists: {string.Join(", ", state.ListedInputs.Select(x => $"{VcpCapabilities.InputName(x)} (0x{x:X2})"))}"
                 : "  It doesn't list its inputs; the standard ones are hdmi1 (0x11), hdmi2 (0x12), dp1 (0x0F), dp2 (0x10), usbc (0x1B)");
@@ -580,7 +580,7 @@ internal static class Program
         var problem = await controls.SetInputAsync(display, input);
         Console.WriteLine(problem is null
             ? $"  {display.Identity.FriendlyName}: switched to {VcpCapabilities.InputName(input)}"
-            : $"  {display.Identity.FriendlyName}: could not switch to {VcpCapabilities.InputName(input)} — {problem}");
+            : $"  {display.Identity.FriendlyName}: could not switch to {VcpCapabilities.InputName(input)}: {problem}");
         return problem is null ? 0 : 3;
     }
 
@@ -629,7 +629,7 @@ internal static class Program
         var report = await engine.ApplyAsync(pseudo);
         foreach (var line in report.Log.Where(l => l.Contains("ApplyHdr")))
             Console.WriteLine($"  {line}");
-        Console.WriteLine(report.Succeeded ? "Done." : "Completed with warnings — check output above.");
+        Console.WriteLine(report.Succeeded ? "Done." : "Done, with warnings. See the output above.");
         return report.Succeeded ? 0 : 3;
     }
 }

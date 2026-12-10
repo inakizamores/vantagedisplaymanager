@@ -32,6 +32,9 @@ public partial class DisplayItemViewModel : ObservableObject
     [ObservableProperty] private int _brightness;
     [ObservableProperty] private string _brightnessTooltip = "";
 
+    /// <summary>In HDR the slider moves Windows' SDR content brightness, not the monitor's own.</summary>
+    [ObservableProperty] private bool _isSdrContentBrightness;
+
     [ObservableProperty] private string _name = "";
     [ObservableProperty] private string _modeText = "";
     [ObservableProperty] private string _detailText = "";
@@ -95,10 +98,11 @@ public partial class DisplayItemViewModel : ObservableObject
     internal void ApplyControls(MonitorControlState controls)
     {
         BrightnessAvailable = !IsAudioOnly && controls.Brightness != BrightnessKind.None;
+        IsSdrContentBrightness = controls.Brightness == BrightnessKind.SdrContent;
         BrightnessTooltip = controls.Brightness switch
         {
-            BrightnessKind.Monitor => "Monitor brightness, over DDC/CI",
-            BrightnessKind.SdrContent => "SDR content brightness — this display is in HDR, where Windows sets how bright desktop and SDR apps look",
+            BrightnessKind.Monitor => "The monitor's own brightness, over DDC/CI",
+            BrightnessKind.SdrContent => "SDR content brightness. This screen is in HDR, so the slider sets how bright the desktop and SDR apps look next to HDR content. The monitor's own brightness isn't changed",
             BrightnessKind.Panel => "Built-in display brightness",
             _ => controls.Note ?? "",
         };
@@ -186,7 +190,7 @@ public partial class ProfileItemViewModel(VantageProfile profile) : ObservableOb
             : "";
         AvailabilityTooltip = !match.IsPossible
             ? $"Not connected: {string.Join(", ", missing)}. Windows can't see a monitor that is unplugged, off at its power " +
-              "button or showing another input — turn it on or switch it to this PC and the profile becomes available."
+              "button or showing another input. Turn it on or switch it to this PC and the profile becomes available."
             : off.Count > 0
                 ? $"Connected but switched off: {string.Join(", ", off)}. Applying this profile switches {(off.Count == 1 ? "it" : "them")} on."
                 : "";
@@ -199,7 +203,7 @@ public partial class ProfileItemViewModel(VantageProfile profile) : ObservableOb
         ShortcutText = shortcuts.Count > 0 ? "Shortcut" : "";
         ShortcutTooltip = shortcuts.Count == 0
             ? "Add this preset to the Start menu as a shortcut"
-            : $"Shortcut on {string.Join(" and ", shortcuts.Select(DescribeLocation).Distinct())} — click to change or remove it";
+            : $"Shortcut on {string.Join(" and ", shortcuts.Select(DescribeLocation).Distinct())}. Click to change or remove it";
     }
 
     private static string DisplayName(MonitorIdentity identity) => identity.FriendlyName ?? identity.StableId;
@@ -255,7 +259,7 @@ public partial class MainViewModel : ObservableObject
 
         // A copy that can't self-update should say so up front, not after a dead button press.
         if (!_updates.CanUpdate)
-            UpdateStatus = "This copy isn't managed by the installer — get new versions from the releases page; your profiles and settings carry over";
+            UpdateStatus = "This copy wasn't installed with the installer, so get new versions from the releases page. Your profiles and settings carry over";
 
         _settings = AppSettings.Load();
         _suppressSettingSideEffects = true;
@@ -287,7 +291,7 @@ public partial class MainViewModel : ObservableObject
     /// so this describes what the app does on its own rather than leaving a gap.
     /// </summary>
     private const string IdleUpdateStatus =
-        "Checks for new versions at startup — updating keeps your profiles, shortcuts and settings";
+        "Checks for new versions at startup. Updating keeps your profiles, shortcuts and settings";
 
     [ObservableProperty] private string _updateStatus = IdleUpdateStatus;
     [ObservableProperty] private bool _isCheckingForUpdates;
@@ -719,7 +723,7 @@ public partial class MainViewModel : ObservableObject
             .ToList();
         var duplicates = duplicateGroups
             .Select(g => $"{HotkeyService.FormatGesture(g.Key)} is assigned to both " +
-                         $"{string.Join(" and ", g.Select(p => $"'{p.Name}'"))} — only '{g.First().Name}' will respond")
+                         $"{string.Join(" and ", g.Select(p => $"'{p.Name}'"))}, and only '{g.First().Name}' will respond")
             .ToList();
         var duplicateIds = duplicateGroups.SelectMany(g => g.Skip(1)).Select(p => p.Id).ToHashSet();
 
@@ -766,7 +770,7 @@ public partial class MainViewModel : ObservableObject
 
         if (item is null)
         {
-            ShowStatus("Shortcut is out of date", $"No profile called '{target}' — it was renamed, archived or deleted.",
+            ShowStatus("Shortcut is out of date", $"There's no profile called '{target}' any more. It was renamed, archived or deleted.",
                 Wpf.Ui.Controls.InfoBarSeverity.Warning);
             return;
         }
@@ -923,7 +927,7 @@ public partial class MainViewModel : ObservableObject
 
         if (result.Total == 0)
         {
-            ShowStatus("No shortcuts to repair", "No preset has a shortcut yet — use Shortcut on a preset to create one.",
+            ShowStatus("No shortcuts to repair", "No preset has a shortcut yet. Use Shortcut on a preset to make one.",
                 Wpf.Ui.Controls.InfoBarSeverity.Informational);
         }
         else if (result is { Recreated: 0, Repaired: 0 })
@@ -1087,7 +1091,7 @@ public partial class MainViewModel : ObservableObject
             else if (report.AutoReverted)
             {
                 AppLog.WriteBlock("Apply", $"'{item.Name}' auto-reverted: {report.FailureReason ?? "hard failure"}", report.Log);
-                ShowStatus("Change didn't verify — reverted automatically",
+                ShowStatus("The change didn't take, so it was undone",
                     report.FailureReason ?? "The previous configuration was restored.",
                     Wpf.Ui.Controls.InfoBarSeverity.Warning);
             }

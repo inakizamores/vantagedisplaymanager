@@ -128,7 +128,7 @@ internal static class Program
             if (profile is null)
             {
                 Warn($"Vantage has no profile called '{target}'.\n\n" +
-                     "It may have been renamed, archived or deleted — restore it or recreate the shortcut from the app.");
+                     "It may have been renamed, archived or deleted. Restore it, or make the shortcut again from the app.");
                 return 2;
             }
 

@@ -15,7 +15,7 @@
     <StackPanel Margin="24,16,24,20">
         <ui:TextBlock FontTypography="Subtitle" Text="Preset shortcut" Margin="0,0,0,4" />
         <TextBlock
-            Text="Launch this preset straight from the Start menu — type its name, press Enter, displays switch. No window opens."
+            Text="Launch this preset from the Start menu: type its name and press Enter, and the displays switch without a window opening."
             TextWrapping="Wrap"
             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
             Margin="0,0,0,16" />

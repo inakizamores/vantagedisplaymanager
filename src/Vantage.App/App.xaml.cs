@@ -36,7 +36,7 @@ public partial class App : Application
         {
             AppLog.Error("Unhandled", args.Exception, "DispatcherUnhandledException");
             NotifyEvenIfHidden("Something went wrong",
-                $"{args.Exception.Message} — details were written to the log in Documents\\Vantage Display Manager.",
+                $"{args.Exception.Message} Details are in the log in Documents\\Vantage Display Manager.",
                 Wpf.Ui.Controls.InfoBarSeverity.Error);
             args.Handled = true;
         };

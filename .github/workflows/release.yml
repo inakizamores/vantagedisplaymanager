@@ -81,7 +81,7 @@ jobs:
           # package so the in-app updater can show what a version contains before installing it,
           # with no network round-trip to the GitHub API.
           $v = '${{ steps.ver.outputs.version }}'
-          # Explicit UTF-8: the changelog is full of em-dashes, and a wrong default mangles them.
+          # Explicit UTF-8: the changelog is full of non-ASCII characters, and a wrong default mangles them.
           $lines = Get-Content CHANGELOG.md -Encoding utf8
           $start = ($lines | Select-String -Pattern "^## \[$([regex]::Escape($v))\]" | Select-Object -First 1).LineNumber
           if (-not $start) {

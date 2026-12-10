@@ -163,7 +163,7 @@ public partial class ShortcutWindow : Window
         if (locations.Count == 0)
         {
             ShowError(_hasExistingShortcuts
-                ? "Pick at least one place — or use Remove to take the shortcut away."
+                ? "Pick at least one place, or use Remove to take the shortcut away."
                 : "Pick at least one place to put the shortcut.");
             return;
         }
