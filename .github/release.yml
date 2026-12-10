@@ -3,13 +3,13 @@ changelog:
   exclude:
     labels: [dependencies, documentation]
   categories:
-    - title: ✨ New features
+    - title: New features
       labels: [enhancement, feature]
-    - title: 🐛 Bug fixes
+    - title: Bug fixes
       labels: [bug, fix]
-    - title: 🖥️ Display engine
+    - title: Display engine
       labels: [display-engine, hdr, profiles]
-    - title: 🎨 UI / UX
+    - title: UI
       labels: [ui]
-    - title: 🧰 Other changes
+    - title: Other changes
       labels: ["*"]
