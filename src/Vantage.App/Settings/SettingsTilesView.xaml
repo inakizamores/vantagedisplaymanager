@@ -10,7 +10,7 @@
     </UserControl.Resources>
     <StackPanel>
         <ui:TextBlock FontTypography="Subtitle" Text="Settings" Margin="0,20,0,8" />
-        <controls:ResponsiveColumnsPanel MinColumnWidth="300" MaxColumns="3" Spacing="10" Masonry="False">
+        <controls:ResponsiveColumnsPanel MinColumnWidth="260" MaxColumns="3" Spacing="10" Masonry="False">
             <settings:UpdatesCard x:Name="Updates" controls:ResponsiveColumnsPanel.FullWidth="True" />
             <Border Style="{StaticResource SettingsCard}" Padding="16,14" ToolTip="Starts in the system tray when you sign in, without opening a window">
                 <Grid>
