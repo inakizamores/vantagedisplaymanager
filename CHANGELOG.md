@@ -3,6 +3,19 @@
 All notable changes to Vantage Display Manager are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 
+## [1.3.2] - 2026-12-10
+
+### Changed
+- **Vantage uses much less memory in the tray.** Windows were drawn with the GPU, and the
+  graphics driver then held about 80 MB for as long as Vantage ran, starting the first time the
+  tray menu opened. Vantage's windows are simple enough that the CPU draws them just as fast,
+  so it now does. A while after the last window or menu closes, Vantage also gives its idle
+  memory back to Windows. Measured in the tray after opening the menu: 117 MB private and
+  163 MB working set before, 47 MB and 20 MB now. After using the main window: 150 MB and
+  200 MB before, 70 MB and 22 MB now. Showing the window again still takes a few milliseconds.
+- If a PC draws Vantage wrongly or slowly with the CPU, setting `"gpuRendering": true` in
+  `Documents\Vantage Display Manager\settings.json` switches back to the GPU.
+
 ## [1.3.1] - 2026-12-10
 
 ### Changed

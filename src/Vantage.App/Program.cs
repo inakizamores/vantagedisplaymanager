@@ -254,6 +254,10 @@ internal static class Program
     {
         RunVelopackHooks();
 
+        // Before any window exists: see AppSettings.GpuRendering for why the CPU draws by default.
+        if (!AppSettings.Load().GpuRendering)
+            System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+
         var app = new App(singleInstanceMutex);
         app.InitializeComponent();
         return app.Run();
