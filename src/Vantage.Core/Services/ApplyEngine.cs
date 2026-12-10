@@ -86,7 +86,7 @@ public sealed class ApplyEngine(DisplayService displayService, MonitorControls? 
         if (allowRollback && !DesktopState.AcceptsDisplayChanges)
         {
             return Fail(log, "Windows isn't accepting display changes while the screen is locked, a screen saver " +
-                             "is running or a permission prompt is open. Nothing was changed — try again after that.");
+                             "is running or a permission prompt is open. Nothing was changed. Try again after that.");
         }
 
         VantageProfile? rollback = null;
@@ -153,7 +153,7 @@ public sealed class ApplyEngine(DisplayService displayService, MonitorControls? 
 
             if (sameTopology)
             {
-                Report(ApplyStepKind.ApplyTopology, "Display set unchanged — skipping topology replay");
+                Report(ApplyStepKind.ApplyTopology, "Same displays as now, so the topology replay is skipped");
                 // Nothing leaves the desktop, so every monitor setting can wait until the end.
                 arriving.AddRange(leaving.Select(l => l.Action));
                 leaving.Clear();
@@ -222,7 +222,7 @@ public sealed class ApplyEngine(DisplayService displayService, MonitorControls? 
             {
                 Report(ApplyStepKind.WaitForSettle, "Waiting for Windows to settle the new configuration");
                 var settled = await WaitForSettleAsync(profile, ct).ConfigureAwait(false);
-                Report(ApplyStepKind.WaitForSettle, settled ? "Configuration settled" : "Settle timeout — continuing with per-display settings");
+                Report(ApplyStepKind.WaitForSettle, settled ? "Configuration settled" : "Windows took too long to settle; going on with the per-display settings");
             }
 
             // 5. Per-display settings, each verified by re-query.
@@ -369,7 +369,7 @@ public sealed class ApplyEngine(DisplayService displayService, MonitorControls? 
         log.AddRange(revertReport.Log.Select(l => "  (revert) " + l));
         report(ApplyStepKind.AutoRevert, revertReport.Succeeded
             ? "Previous configuration restored"
-            : "Rollback could not be fully verified — check your display settings");
+            : "The rollback couldn't be fully checked. Look over your display settings");
         return revertReport.Succeeded;
     }
 
@@ -462,7 +462,7 @@ public sealed class ApplyEngine(DisplayService displayService, MonitorControls? 
                 report(ApplyStepKind.MonitorSettings, $"{name}: switched to {VcpCapabilities.InputName(input)}");
                 return true;
             }
-            warnings.Add($"{name}: could not switch to {VcpCapabilities.InputName(input)} — {problem}");
+            warnings.Add($"{name}: could not switch to {VcpCapabilities.InputName(input)}: {problem}");
         }
         return false;
     }
@@ -470,7 +470,7 @@ public sealed class ApplyEngine(DisplayService displayService, MonitorControls? 
     /// <summary>What to tell someone whose profile needs a monitor Windows can't see at all.</summary>
     internal static string MissingMessage(IReadOnlyList<string> names) =>
         $"{string.Join(", ", names)} {(names.Count == 1 ? "isn't" : "aren't")} connected right now, so this profile can't be applied. " +
-        "If it's plugged in, make sure it's powered on and set to this PC's input — Windows can't see a monitor " +
+        "If it's plugged in, make sure it's powered on and set to this PC's input. Windows can't see a monitor " +
         "that is off at its power button or showing another input.";
 
     internal static Dictionary<ulong, ulong> BuildLuidMap(ReplayPayload replay, SystemSnapshot current, List<string> log)
@@ -715,7 +715,7 @@ public sealed class ApplyEngine(DisplayService displayService, MonitorControls? 
         var targetIdx = Array.IndexOf(steps, targetPercent);
         if (recIdx < 0 || targetIdx < 0)
         {
-            report(ApplyStepKind.ApplyDpi, $"{live.Identity.FriendlyName}: unsupported scale {targetPercent}% — skipped");
+            report(ApplyStepKind.ApplyDpi, $"{live.Identity.FriendlyName}: scale {targetPercent}% isn't supported, so it was skipped");
             return;
         }
 

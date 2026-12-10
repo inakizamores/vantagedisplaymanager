@@ -8,7 +8,7 @@ All paths below are relative to `C:\Users\inaki\Documents\GitHub\vantagedisplaym
 
 ---
 
-## 1. Monitorian — DDC/CI brightness done right (C#/WPF)
+## 1. Monitorian: DDC/CI brightness done right (C#/WPF)
 
 **What it is.** Per-monitor brightness/contrast tray app by emoacht. C#, WPF, .NET Framework 4.8
 (`Monitorian\Source\Monitorian\Monitorian.csproj`). Split into `Monitorian` (UI),
@@ -30,14 +30,14 @@ All paths below are relative to `C:\Users\inaki\Documents\GitHub\vantagedisplaym
 
 **Enumeration & matching** (`Models\Monitor\MonitorManager.cs`). Four sources are joined:
 
-1. `DeviceContext.EnumerateMonitorDevices()` — `EnumDisplayDevices` (per display, then per
+1. `DeviceContext.EnumerateMonitorDevices()`: `EnumDisplayDevices` (per display, then per
    monitor) yielding device instance ID, description, `DisplayIndex`/`MonitorIndex`.
-2. `DisplayConfig.EnumerateDisplayConfigs()` — `QueryDisplayConfig` +
+2. `DisplayConfig.EnumerateDisplayConfigs()`: `QueryDisplayConfig` +
    `DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME`; converts `monitorDevicePath` to a device
    instance ID (`DeviceConversion.cs`) and keeps a `DisplayIdSet(adapterId LUID, target id)`.
 3. WinRT `Windows.Devices.Display.DisplayMonitor.FromInterfaceIdAsync`
    (`DisplayMonitorProvider.cs`) for the friendly name and `ConnectionKind`
-   (Internal vs wired) — with a `FileNotFoundException` fallback for pre-1803 Windows.
+   (Internal vs wired), with a `FileNotFoundException` fallback for pre-1803 Windows.
 4. `Dxva2` physical monitor handles from `EnumDisplayMonitors` HMONITORs.
 
    The join key is the **device instance ID** (case-insensitive), then physical handles are
@@ -53,14 +53,14 @@ All paths below are relative to `C:\Users\inaki\Documents\GitHub\vantagedisplaym
 - Every access returns an `AccessResult` with a parsed status instead of a bare bool; the
   comment at `SetBrightness` notes `SetMonitorBrightness` can return true even on failure.
 - Command-line options `/preclude <id>` (blacklist a monitor) and `/preclear <id>` (force-treat
-  a monitor as DDC-capable when its capabilities string lies) — `MonitorManager.cs:84-100`.
-- Raw min/max brightness are respected (not assumed 0–100) and percentages converted.
+  a monitor as DDC-capable when its capabilities string lies), in `MonitorManager.cs:84-100`.
+- Raw min/max brightness are respected (not assumed 0 to 100) and percentages converted.
 
 **Robustness / hot-plug** (`Monitorian.Core\Models\Watcher\`):
 
-- `DisplaySettingsWatcher` — `SystemEvents.DisplaySettingsChanged`, then a `TimerWatcher`
+- `DisplaySettingsWatcher`: `SystemEvents.DisplaySettingsChanged`, then a `TimerWatcher`
   fires *repeated* rescans on a count schedule (display changes settle asynchronously).
-- `PowerWatcher` — `SystemEvents.PowerModeChanged` plus power setting notifications; resume
+- `PowerWatcher`: `SystemEvents.PowerModeChanged` plus power setting notifications; resume
   triggers rescans at intervals of 5, 5, 10, 10, 30 seconds because monitors reappear late.
 - `SessionWatcher` (lock/unlock), `BrightnessWatcher` (WMI event), `SystemEventsComplement`
   (RegisterPowerSettingNotification, e.g. console display state).
@@ -72,29 +72,29 @@ All paths below are relative to `C:\Users\inaki\Documents\GitHub\vantagedisplaym
    monitor-identity solution of any project surveyed, and `DisplayIdSet` (LUID+target id) is
    exactly what the CCD APIs need later.
 2. Use high-level `Get/SetMonitorBrightness` first, drop to VCP 0x10 when unsupported, and keep
-   Monitorian's transient-error single-retry — not endless retry loops.
+   Monitorian's transient-error single-retry, not endless retry loops.
 3. Watch `WmiMonitorBrightnessEvent` so the UI tracks changes made by monitor buttons/OSD.
 4. Rescan on a decaying timer after resume/display-change, never just once.
 5. Provide escape hatches equivalent to `/preclude` and `/preclear` for broken monitors.
 
 ---
 
-## 2. twinkle-tray — feature-rich brightness UX (Electron/Node)
+## 2. twinkle-tray: feature-rich brightness UX (Electron/Node)
 
 **What it is.** Brightness manager by Xander Frangos. Electron 43 + React 18, Parcel bundler
 (`twinkle-tray\package.json`). Heavy lifting is done by vendored native N-API addons in
 `twinkle-tray\src\modules\`:
 
-- `node-ddcci` (`@hensm/ddcci` fork, `modules\node-ddcci\ddcci.cc`) — C++ addon wrapping the
+- `node-ddcci` (`@hensm/ddcci` fork, `modules\node-ddcci\ddcci.cc`): C++ addon wrapping the
   same Dxva2 calls as Monitorian (`GetPhysicalMonitorsFromHMONITOR`,
   `CapabilitiesRequestAndCapabilitiesReply`, `GetVCPFeatureAndVCPFeatureReply`, `SetVCPFeature`,
   `Get/SetMonitorBrightness`).
-- `win32-displayconfig` — `QueryDisplayConfig`/`DisplayConfigGetDeviceInfo` wrapper providing
+- `win32-displayconfig`: `QueryDisplayConfig`/`DisplayConfigGetDeviceInfo` wrapper providing
   device path, output technology, scaling, source mode per display.
-- `windows-hdr` (`modules\windows-hdr\windows-hdr.cc`) — gets/sets **SDR white level** via
+- `windows-hdr` (`modules\windows-hdr\windows-hdr.cc`): gets/sets **SDR white level** via
   `DisplayConfigSetDeviceInfo` (`SDRWhiteLevel = nits * 1000 / 80`), used as the "brightness"
   control when a display runs HDR ("SDR content brightness" slider).
-- `wmi-bridge` — native WMI access (internal panel brightness) avoiding slow `wmic`/PowerShell.
+- `wmi-bridge`: native WMI access (internal panel brightness) avoiding slow `wmic`/PowerShell.
 - `windows-ambient-sensor` (WinRT ALS), `@paymoapp/active-window`, `global-mouse-events`
   (scroll over tray icon = brightness), `studio-display-control` (Apple Studio Display over USB!).
 
@@ -102,10 +102,10 @@ All paths below are relative to `C:\Users\inaki\Documents\GitHub\vantagedisplaym
 `devicePath` on `#` → `hwid[1]` = model code (e.g. `DEL41D9`), `hwid[2]` = the unique
 instance/UID segment (trimmed at `_`), which becomes the persistent settings key. WMI and Win32
 results are merged per `hwid[2]` (`updateDisplay`). `monitor-rules.json` ships per-model quirk
-rules keyed on `hwid[1]` (`ddcBrightnessCodes` — nonstandard brightness VCP codes like 107 for
+rules keyed on `hwid[1]` (`ddcBrightnessCodes`: nonstandard brightness VCP codes like 107 for
 some Fujitsu panels; `skipReapply` for monitors that misbehave on brightness reapply).
 
-**Flaky-DDC handling — the standout idea.** `src\Monitors.js:160-256`: a **crash sentinel
+**Flaky-DDC handling: the standout idea.** `src\Monitors.js:160-256`: a **crash sentinel
 file**. Before any risky DDC probe (`withDDCSentinel`) it writes `ddc-probe.lock` with the
 stage + monitor id; a native crash never deletes it, so the next launch finds "crash evidence"
 (`checkForDDCCrashEvidence`), records the offending monitor in `ddc-unstable.json`, and
@@ -138,7 +138,7 @@ event storm Windows emits during resume, and re-applies time-of-day adjustments;
 1. Adopt the crash-sentinel + per-monitor quirk database pattern; it converts "DDC hangs/crashes
    the app for some users" into a self-healing degradation. Ship a `monitor-rules.json`
    equivalent that can be updated independently of releases.
-2. When HDR is on, brightness must control **SDR white level**, not VCP 0x10 — twinkle-tray and
+2. When HDR is on, brightness must control **SDR white level**, not VCP 0x10. Both twinkle-tray and
    Monitorian (HdrMonitorItem) agree on this; slider semantics switch per-display.
 3. Time-of-day + sunrise/sunset automation and hotkey actions are the most-loved UX features;
    both map cleanly onto Vantage's profile engine.
@@ -149,23 +149,23 @@ event storm Windows emits during resume, and re-applies time-of-day adjustments;
 
 ---
 
-## 3. HDRTray — minimal, correct HDR toggling (C++)
+## 3. HDRTray: minimal, correct HDR toggling (C++)
 
 **What it is.** Tray icon + CLI (`HDRCmd`) to toggle Windows HDR, by res2k. Pure Win32 C++20,
 CMake, no framework (`HDRTray\CMakeLists.txt`); requires Windows SDK ≥ 10.0.26100
 (`common\HDR.cpp:19`). Subcommands `enable/disable/status/toggle` in `HDRCmd\subcommand\`.
 
-**The HDR API — both generations** (`HDRTray\common\HDR.cpp`):
+**The HDR API (both generations)** (`HDRTray\common\HDR.cpp`):
 
 - Enumerate: `GetDisplayConfigBufferSizes` + `QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS)`,
   operating on `path.targetInfo` (adapterId + target id).
-- **Detect** — prefers Windows 11 24H2 `DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO_2`:
+- **Detect**: prefers Windows 11 24H2 `DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO_2`:
   checks `highDynamicRangeSupported` and treats only
   `activeColorMode == DISPLAYCONFIG_ADVANCED_COLOR_MODE_HDR` as "HDR on" (crucial: with ACM
   enabled, the old "advanced color enabled" bit is always set for SDR too). Falls back to
   `DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO` (`advancedColorSupported/Enabled`) on
   older builds, gated by an `IsWindows11_24H2OrGreater()` runtime check.
-- **Set** — tries 24H2 `DISPLAYCONFIG_DEVICE_INFO_SET_HDR_STATE`
+- **Set**: tries 24H2 `DISPLAYCONFIG_DEVICE_INFO_SET_HDR_STATE`
   (`DISPLAYCONFIG_SET_HDR_STATE.enableHdr`) first, falls back to
   `DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE`
   (`DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE.enableAdvancedColor`) via
@@ -174,7 +174,7 @@ CMake, no framework (`HDRTray\CMakeLists.txt`); requires Windows SDK ≥ 10.0.26
   nullptr)` (exported from `msmcs`) so Windows reloads color calibration (`HDR.cpp:152`).
 - **SDR white level**: undocumented `DISPLAYCONFIG_DEVICE_INFO_SET_SDR_WHITE_LEVEL = 0xFFFFFFEE`
   with `SDRWhiteLevel = nits * 1000 / 80` (`HDR.cpp:213-237`); the tray menu offers presets
-  (80 nits sRGB, 203 nits BT.2408 — `HDRTray\HDRTray.cpp:195-200`).
+  (80 nits sRGB, 203 nits BT.2408; see `HDRTray\HDRTray.cpp:195-200`).
 - Display naming: `DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME`, with
   `flags.friendlyNameFromEdid` check and a `GET_TARGET_BASE_TYPE` fallback for internal panels.
 
@@ -189,15 +189,15 @@ timer (10 × 500 ms). It also re-adds the tray icon on the `TaskbarCreated` broa
    first, legacy advanced-color otherwise. Never interpret `advancedColorEnabled` as "HDR on"
    on 24H2+ systems with ACM.
 2. Always re-query state after a set; both HDRTray and Monitorian treat setters as unreliable.
-3. Re-check HDR/display state on a short timer after `WM_DISPLAYCHANGE` — the OS lies briefly.
-4. SDR white level presets (80/203 nits) are cheap to add and genuinely useful; keep the
+3. Re-check HDR/display state on a short timer after `WM_DISPLAYCHANGE`, because the OS lies briefly.
+4. SDR white level presets (80/203 nits) are cheap to add and useful; keep the
    `nits*1000/80` conversion.
 5. Ship a CLI twin of the GUI (HDRCmd model): profile automation and power users get scripting
    for free.
 
 ---
 
-## 4. AutoActions — profile automation on app launch (C#/WPF)
+## 4. AutoActions: profile automation on app launch (C#/WPF)
 
 **What it is.** Formerly "HDRProfile": watches for configured applications and fires profiles
 of actions (HDR on, resolution/refresh change, audio device switch, run/close program) when
@@ -209,19 +209,19 @@ and the bundled `NvAPIWrapper`.
 **polls** `Process.GetProcesses()` every `Globals.GlobalRefreshInterval` and diffs against the
 user's application list; focus is detected via `GetForegroundWindow()`
 (`WinAPIFunctions.cs:14`). UWP apps get special handling (`UWP\UWPAppsManager.cs`,
-`WWAHostHandler.cs` resolves apps hosted in `WWAHost`). No ETW/WMI process events — plain
+`WWAHostHandler.cs` resolves apps hosted in `WWAHost`). No ETW/WMI process events, just plain
 polling. State transitions raise `ApplicationChangedType` {Started, Closed, GotFocus,
 LostFocus} consumed by `AutoActionsDaemon.UpdateCurrentProfile` (`AutoActionsDaemon.cs:222`),
 which runs the profile's entry/exit action lists.
 
 **Actions** (`Source\AutoActions\Profiles\Actions\`): `DisplayAction` (HDR on/off, resolution,
-refresh rate, color depth — per display or all), `AudioDeviceAction` (default playback/capture
+refresh rate, color depth, per display or all), `AudioDeviceAction` (default playback/capture
 via a bundled CoreAudio AudioSwitcher fork in `AutoActions.Audio`), `RunProgramAction`,
 `CloseProgramAction`, `ReferenceProfileAction` (profile composition).
 
 **Display control** (`Source\AutoActions.Displays\`):
 
-- HDR via native `HDRController.dll` (`HDRController\HDRController\HDRController.cpp`) — same
+- HDR via native `HDRController.dll` (`HDRController\HDRController\HDRController.cpp`), which uses the same
   24H2-first pattern as HDRTray: `DISPLAYCONFIG_DEVICE_INFO_SET_HDR_STATE` (line 194 ff.) with
   `SET_ADVANCED_COLOR_STATE` fallback, `GET_ADVANCED_COLOR_INFO_2` then `GET_ADVANCED_COLOR_INFO`
   for status; per-display or global. Displays are addressed by **UID = CCD `targetInfo.id`**
@@ -229,7 +229,7 @@ via a bundled CoreAudio AudioSwitcher fork in `AutoActions.Audio`), `RunProgramA
 - Resolution/refresh via `ChangeDisplaySettingsEx` (`DisplayInterop.cs:10`,
   `DisplayManagerBase.SetResolution/SetRefreshRate`).
 - On NVIDIA, `DisplayManagerNvidia.cs` uses **NvAPIWrapper** (`ColorDataHDRMode.UHDA`,
-  `ColorDataDepth`) for HDR + 10-bit color depth — the vendor API can set bit depth, which the
+  `ColorDataDepth`) for HDR + 10-bit color depth. The vendor API can set bit depth, which the
   public Windows API cannot.
 
 **Robustness.** The daemon restarts profiles on app restart (`RestartApplication`), has a
@@ -253,10 +253,10 @@ point: session-scoped target IDs, no EDID serial matching.
 
 ---
 
-## 5. LittleBigMouse — physical-space mouse transitions (C# + Rust)
+## 5. LittleBigMouse: physical-space mouse transitions (C# + Rust)
 
 **What it is.** Aligns multi-DPI monitors in *physical millimeter space* so the cursor crosses
-screen borders where the glass actually meets, by mgth. Two halves: an **Avalonia** UI/layout
+screen borders where the glass physically meets, by mgth. Two halves: an **Avalonia** UI/layout
 editor (`LittleBigMouse\LittleBigMouse.Ui\LittleBigMouse.Ui.Avalonia`, .NET) and a **Rust
 daemon** (`LittleBigMouse\LittleBigMouse-Hook-Rust\`) that does the actual hooking (a rewrite
 of the older C++ daemon).
@@ -268,7 +268,7 @@ of the older C++ daemon).
   pipeline, lines 115-160). `Dimensions\` contains the algebra (DisplayRect/Size/Scale/Rotate,
   `DisplaySizeInMm`, `DisplayScaleDip`).
 - EDID comes from the registry: `HLab.Sys\HLab.Sys.Windows.Monitors\Factory\
-  MonitorDeviceHelper.cs:569-613` — `SetupDiGetClassDevsEx` + `SetupDiOpenDevRegKey` →
+  MonitorDeviceHelper.cs:569-613`: `SetupDiGetClassDevsEx` + `SetupDiOpenDevRegKey` →
   `Device Parameters\EDID` blob, parsed by `HLab.Sys\HLab.Sys.Monitors.Edid\Edid.cs`
   (manufacturer 3-letter code from bytes 8-9, product code bytes 10-11, serial, descriptor-block
   serial number `Block(0xFF)`, physical size mm from bytes 21/22 with detailed-timing fallback
@@ -280,7 +280,7 @@ of the older C++ daemon).
 
 - `hook\windows\mod.rs:156`: `SetWindowsHookExW(WH_MOUSE_LL, mouse_proc, ...)` low-level mouse
   hook on a dedicated thread with a `GetMessageW` pump; the comment at line 59 warns that a
-  hook callback exceeding the OS `LowLevelHooksTimeout` (~300 ms) gets silently removed —
+  hook callback exceeding the OS `LowLevelHooksTimeout` (~300 ms) gets silently removed,
   so the callback only posts events to the engine thread.
 - The engine (`engine\`, `zones\`) keeps per-monitor `Zone`s that map pixels ↔ mm linearly
   (`zones\zone.rs:94 to_pixels`, `contains_mm`); when the cursor hits a border it converts to
@@ -304,28 +304,28 @@ the strongest cross-session identity in the surveyed set. The Rust daemon surviv
 2. A physical-mm layout model (EDID size + rotation + per-monitor DPI) is the right foundation
    for any layout-editor UI Vantage ships, even if Vantage never hooks the mouse.
 3. If Vantage adds cursor QoL features, use WH_MOUSE_LL with a do-nothing callback that posts
-   to a worker — respect the 300 ms hook timeout or Windows unhooks you silently.
+   to a worker, and respect the 300 ms hook timeout or Windows unhooks you silently.
 4. The split of privileged/always-running daemon + optional UI over a named pipe is a good
    architecture template for Vantage's background service; session-validating pipe clients is
    a security detail worth copying.
 5. Avalonia here (and WPF elsewhere) shows .NET desktop UI is viable for complex layout
-   editors; the perf-critical part (hook) lives in Rust — keep hot paths out of the UI process.
+   editors; the perf-critical part (hook) lives in Rust. Keep hot paths out of the UI process.
 
 ---
 
-## 6. SetDPI — per-monitor display scaling CLI (C++)
+## 6. SetDPI: per-monitor display scaling CLI (C++)
 
 **What it is.** Tiny console tool (3 source files: `SetDPI\SetDpi.cpp`, `DpiHelper.cpp`,
 `DpiHelper.h`) that gets/sets Windows per-monitor DPI scaling. Visual C++, no dependencies.
 
-**The undocumented mechanism** (`SetDPI\DpiHelper.h/.cpp`) — reverse-engineered from the
+**The undocumented mechanism** (`SetDPI\DpiHelper.h/.cpp`), reverse-engineered from the
 Settings app:
 
 - Two private `DisplayConfigGetDeviceInfo`/`SetDeviceInfo` packet types:
   `DISPLAYCONFIG_DEVICE_INFO_GET_DPI_SCALE = -3` and `..._SET_DPI_SCALE = -4`
   (negative values outside the public enum, `DpiHelper.h:35-39`).
-- GET returns `minScaleRel / curScaleRel / maxScaleRel` — offsets **relative to the
-  OS-recommended scale** — which are converted to absolute percentages by indexing the fixed
+- GET returns `minScaleRel / curScaleRel / maxScaleRel`: offsets **relative to the
+  OS-recommended scale**, which are converted to absolute percentages by indexing the fixed
   table `DpiVals[] = {100,125,150,175,200,225,250,300,350,400,450,500}` (`DpiHelper.h:13`;
   e.g. `minScaleRel == -3` ⇒ recommended is 175%).
 - SET writes a single `scaleRel` int (steps from recommended) in a
@@ -337,21 +337,21 @@ Settings app:
   `DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL` panels).
 - The recommended value can also be read via
   `SystemParametersInfo(SPI_GETLOGICALDPIOVERRIDE)` (`SetDpi.cpp:17`).
-- The change applies live — no logoff, no broadcast needed; Windows persists it per monitor.
+- The change applies live, with no logoff or broadcast needed; Windows persists it per monitor.
 
 **Robustness.** None to speak of (one-shot CLI, monitor addressed by enumeration index), which
 is fine for its scope but means scripts break when the index order changes.
 
 **Takeaways for Vantage**
 
-1. This is *the* mechanism for putting per-monitor scaling into display profiles — nothing
+1. This is *the* mechanism for putting per-monitor scaling into display profiles. Nothing
    public does it. Wrap GET/SET `-3/-4` with strict struct-size checks and graceful failure,
    since it's undocumented and could shift in a future Windows release.
 2. Remember scaling rides the **source** (adapterId+sourceId), while HDR/DPI-name/EDID ride the
-   **target** — Vantage's profile model must store both halves of each CCD path.
+   **target**, so Vantage's profile model must store both halves of each CCD path.
 3. Clamp to the reported `min/maxScaleRel` and snap to the `DpiVals` table; arbitrary values
    are not representable.
-4. Apply scaling *after* resolution changes when restoring a profile — the relative offsets are
+4. Apply scaling *after* resolution changes when restoring a profile, because the relative offsets are
    computed against the recommended scale, which depends on the active mode.
 
 ---
@@ -376,7 +376,7 @@ Windows-version gating exactly like HDRTray's `use_win11_24h2_color_functions`.
 **Treat the OS as eventually consistent.** Verified setters (re-query after set), repeated
 rescans after `WM_DISPLAYCHANGE`/resume on decaying timers (Monitorian 5/5/10/10/30 s, HDRTray
 10×500 ms), and coalescing of resume event storms (twinkle-tray) appear independently in three
-codebases — that is the pattern, not an implementation detail.
+codebases. That is the pattern, not an implementation detail.
 
 **DDC/CI is hostile territory.** Budget for: capability strings that lie (preclear),
 monitors that hang or crash the process mid-probe (crash sentinel + per-monitor timeouts +

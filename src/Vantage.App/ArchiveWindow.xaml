@@ -16,7 +16,7 @@
     <StackPanel Margin="24,16,24,20">
         <ui:TextBlock FontTypography="Subtitle" Text="Archive profiles" Margin="0,0,0,4" />
         <TextBlock
-            Text="Puts profiles for a setup you aren't using into a folder of their own. Their hotkeys and shortcuts go quiet until you restore them — nothing is lost."
+            Text="Puts profiles for a setup you aren't using into a folder of their own. Their hotkeys and shortcuts stop working until you restore them, and nothing is lost."
             TextWrapping="Wrap"
             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
             Margin="0,0,0,16" />

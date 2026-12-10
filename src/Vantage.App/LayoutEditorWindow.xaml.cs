@@ -243,7 +243,7 @@ public partial class LayoutEditorWindow : Window
             else
             {
                 StatusText.Text = report.AutoReverted
-                    ? "Windows rejected that arrangement — previous layout restored."
+                    ? "Windows rejected that arrangement, so the previous layout is back."
                     : $"Could not apply: {report.FailureReason}";
                 ApplyButton.IsEnabled = true;
             }

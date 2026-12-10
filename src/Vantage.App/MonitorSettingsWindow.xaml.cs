@@ -32,7 +32,7 @@ public partial class MonitorSettingsWindow : Window
     public MonitorSettingsWindow(VantageProfile profile, SystemSnapshot snapshot)
     {
         InitializeComponent();
-        TitleText.Text = $"Monitor settings — {profile.Name}";
+        TitleText.Text = $"Monitor settings: {profile.Name}";
 
         var saved = (profile.MonitorActions ?? []).Where(a => a.Identity is not null).ToList();
         var live = ProfileMatcher.LiveDisplays(profile, snapshot);
@@ -45,13 +45,13 @@ public partial class MonitorSettingsWindow : Window
             if (live[i] is { AudioOnly: true } && AudioOnlyDisplays.KeepConnected)
                 continue;
             var role = pd.Enabled
-                ? "On in this profile — set once it's on"
-                : "Switched off by this profile — set before it leaves the desktop";
+                ? "On in this profile, so it's set once it's on"
+                : "Switched off by this profile, so it's set before it leaves the desktop";
             AddRow(pd.Identity, live[i], role, saved);
         }
         foreach (var d in screens.Where(d => !_rows.Any(r => r.Live is { } l && l.Identity.StableId == d.Identity.StableId)
                                              && !_rows.Any(r => Same(r.Identity, d.Identity))))
-            AddRow(d.Identity, d, "Connected now, not part of this profile — set before the profile is applied", saved);
+            AddRow(d.Identity, d, "Connected now but not in this profile, so it's set before the switch", saved);
         foreach (var a in saved.Where(a => !_rows.Any(r => Same(r.Identity, a.Identity))))
             AddRow(a.Identity, null, "Not connected right now", saved);
 
@@ -178,7 +178,7 @@ public partial class MonitorSettingsWindow : Window
         {
             if (row.Live is null)
             {
-                Show(row.Note, "Not reachable right now, so its inputs can't be listed — the standard ones are offered.");
+                Show(row.Note, "Not reachable right now, so its inputs can't be listed. These are the usual ones.");
                 continue;
             }
             var state = await MonitorControls.Shared.ReadOneAsync(row.Live, askForInputs: true);
@@ -200,7 +200,7 @@ public partial class MonitorSettingsWindow : Window
         }
 
         StatusText.Text = unreachable == 0
-            ? "Input lists come from what each monitor reports, which isn't always accurate — if a switch doesn't take, try the other port of the same kind."
+            ? "Input lists come from what each monitor reports, which isn't always accurate. If a switch doesn't take, try the other port of the same kind."
             : "Monitors that don't answer DDC/CI can't be controlled: check that DDC/CI is on in the monitor's own menu, and connect it directly rather than through a dock or adapter.";
     }
 

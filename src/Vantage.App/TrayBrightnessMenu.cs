@@ -40,13 +40,22 @@ public static class TrayBrightnessMenu
 
         foreach (var display in displays)
         {
-            var name = new System.Windows.Controls.TextBlock
-            {
-                Width = 150,
-                VerticalAlignment = VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-            };
+            var name = new System.Windows.Controls.TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
             name.SetBinding(System.Windows.Controls.TextBlock.TextProperty, nameof(display.Name));
+            // In HDR the slider is Windows' SDR content brightness, not the monitor's: say so on screen.
+            var kind = new System.Windows.Controls.TextBlock
+            {
+                Text = "SDR content (HDR is on)",
+                FontSize = 11,
+                Opacity = 0.7,
+            };
+            kind.SetBinding(UIElement.VisibilityProperty, new System.Windows.Data.Binding(nameof(display.IsSdrContentBrightness))
+            {
+                Converter = new System.Windows.Controls.BooleanToVisibilityConverter(),
+            });
+            var label = new System.Windows.Controls.StackPanel { Width = 150, VerticalAlignment = VerticalAlignment.Center };
+            label.Children.Add(name);
+            label.Children.Add(kind);
 
             var slider = new System.Windows.Controls.Slider
             {
@@ -75,7 +84,7 @@ public static class TrayBrightnessMenu
                 new System.Windows.Data.Binding(nameof(display.Brightness)) { StringFormat = "{0}%" });
 
             var row = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
-            row.Children.Add(name);
+            row.Children.Add(label);
             row.Children.Add(slider);
             row.Children.Add(percent);
 
