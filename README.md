@@ -151,8 +151,8 @@ monitor, a profile can carry:
 A monitor that doesn't take a setting never fails the profile; you get a warning naming it.
 If a monitor shows no slider, turn **DDC/CI** on in its on-screen menu, and connect it
 directly rather than through a dock, KVM or adapter, which often block it. A monitor that
-stops answering is left alone so it can't hang Vantage. **Settings → Brightness sliders →
-Retry** asks again, and turning that setting off stops Vantage from talking to monitors except
+stops answering is left alone so it can't hang Vantage. **Ask monitors again** on the
+**Brightness sliders** tile in Settings tries every monitor again, and turning that setting off stops Vantage from talking to monitors except
 for a profile's monitor settings. Some monitors, LG UltraGear among them, switch inputs through
 a vendor command Windows can't send, though brightness still works on them.
 
@@ -201,9 +201,15 @@ deleted.
 ### Updating
 
 Vantage checks its [GitHub releases](https://github.com/inakizamores/vantagedisplaymanager/releases)
-in the background at launch. Nothing pops up: the card at the bottom of **Settings** changes
-from *Check for updates* to *Update* when there's a new version. Choosing it shows that
-version's release notes, then downloads with a progress bar and restarts into the new build.
+in the background at launch. Nothing pops up: the Updates card at the top of **Settings** shows
+*Check now*, and *Update* once there's a new version. Choosing it shows that version's release
+notes, then downloads with a progress bar and restarts into the new build. Open the card for
+the startup check and **What's new**, one line per change for the last three releases.
+
+<div align="center">
+<img src="docs/assets/screenshot-settings.png" width="640" alt="Settings: the Updates card opened on What's new, above a grid of setting tiles" />
+<br /><sub><b>Settings:</b> Updates and What's new on top, then one tile per setting</sub>
+</div>
 
 Updates are **delta downloads**. Going from one release to the next transfers only the files
 that changed, usually a couple of MB instead of the ~75 MB full package. The full package is
