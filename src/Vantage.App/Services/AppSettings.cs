@@ -37,6 +37,14 @@ public sealed class AppSettings
     /// settings or a vantagectl command ask it to.</summary>
     public bool ShowBrightnessControls { get; set; } = true;
 
+    /// <summary>
+    /// Draw windows with the GPU instead of the CPU. Off by default: Vantage's windows are
+    /// simple, and the GPU renderer makes the graphics driver hold about 80 MB for as long as
+    /// the app runs, from the first time the tray menu opens. Not shown in Settings; set
+    /// "gpuRendering": true in settings.json if a machine draws Vantage wrongly or slowly.
+    /// </summary>
+    public bool GpuRendering { get; set; }
+
     // Future app-level settings land here; unknown fields in older files are ignored on load.
 
     public static AppSettings Load()

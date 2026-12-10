@@ -105,9 +105,15 @@ public partial class App : Application
         // Serve the other end of the shortcut fast path from now on.
         InstanceChannel.StartServer(HandleRemoteCommand);
 
+        // Give memory back once nothing of Vantage is on screen (see MemoryTrimmer).
+        MemoryTrimmer.IsInUse = () =>
+            _trayIcon?.ContextMenu is { IsOpen: true } || Windows.OfType<Window>().Any(w => w.IsVisible);
+
         // --tray (used by the sign-in Run entry) starts lightweight: tray icon only.
         if (!command.TrayOnly)
             ShowMainWindow();
+        else
+            MemoryTrimmer.Schedule();
     }
 
     /// <summary>Handles a request forwarded by a second launch (arrives on the IPC thread).</summary>
@@ -145,6 +151,7 @@ public partial class App : Application
             // Brightness as the monitors report it now (their own buttons may have moved it).
             await ViewModel.RefreshMonitorControlsAsync();
         };
+        _trayIcon.ContextMenu.Closed += (_, _) => MemoryTrimmer.Schedule();
         _trayIcon.ForceCreate();
     }
 
@@ -216,6 +223,11 @@ public partial class App : Application
         {
             MainAppWindow = new MainWindow { DataContext = ViewModel };
             MainAppWindow.Closed += (_, _) => MainAppWindow = null;
+            MainAppWindow.IsVisibleChanged += (_, e) =>
+            {
+                if (e.NewValue is false)
+                    MemoryTrimmer.Schedule();
+            };
             MainAppWindow.Show();
         }
         else

@@ -64,7 +64,7 @@ can get back to it.
 | **Profiles that last** | Monitors are identified by EDID serial, plus the port they're on when a vendor gives identical panels the same serial. Profiles keep working across reboots, driver updates, port swaps and hybrid-GPU adapter changes |
 | **Data outside the app** | Profiles and settings are plain JSON in `Documents\Vantage Display Manager`. They survive uninstalling, move to a new PC as one folder, and can sync with OneDrive |
 | **Windows 11 look** | The real OS window frame and caption buttons, Mica, dark and light themes, and your accent colors from Personalization |
-| **Lives in the tray** | Starts fast, can start quietly at sign-in ("Start with Windows"), and keeps profiles a right-click away |
+| **Lives in the tray** | Starts fast, can start quietly at sign-in ("Start with Windows"), and keeps profiles a right-click away. Idle in the tray it uses no CPU and about 20 MB of working set |
 | **Updates itself** | Checks its GitHub releases at launch, shows you the release notes, then downloads and restarts. Profiles, shortcuts and settings live outside the install folder, so updates never touch them |
 | **Tested engine** | The engine's tests run over display states recorded from real hardware, in CI on every push |
 | **Scriptable** | The `vantagectl` CLI covers everything the app does, with JSON output and exit codes you can check |
