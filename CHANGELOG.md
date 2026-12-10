@@ -3,7 +3,7 @@
 All notable changes to Vantage Display Manager are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [1.3.3] - 2026-12-10
 
 ### Changed
 - **Settings is a grid of tiles.** One tile per setting, with a short line under each and the
