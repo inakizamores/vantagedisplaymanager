@@ -33,4 +33,8 @@
   <ItemGroup>
     <Resource Include="Assets\vantage.ico" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The "What's new" list in Settings is read from the changelog itself, so it can't drift. -->
+    <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="CHANGELOG.md" Link="CHANGELOG.md" />
+  </ItemGroup>
 </Project>
