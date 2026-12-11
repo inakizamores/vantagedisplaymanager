@@ -3,6 +3,15 @@
 All notable changes to Vantage Display Manager are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 
+## [1.3.4] - 2026-12-10
+
+### Fixed
+- **Narrow windows no longer squeeze profile names.** When the window is too narrow for a
+  profile's name and its buttons side by side, the buttons move to a line under the name, and
+  wrap if they still don't fit. Display cards do the same with brightness and HDR, and so do
+  the name box, the archive folders and the Settings tiles. All rows of a list switch
+  together, so the list stays even.
+
 ## [1.3.3] - 2026-12-10
 
 ### Changed

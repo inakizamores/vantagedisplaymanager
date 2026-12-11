@@ -6,6 +6,7 @@
     xmlns:local="clr-namespace:Vantage.App"
     xmlns:vm="clr-namespace:Vantage.App.ViewModels"
     xmlns:settings="clr-namespace:Vantage.App.Settings"
+    xmlns:controls="clr-namespace:Vantage.App.Controls"
     xmlns:system="clr-namespace:System;assembly=System.Runtime"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -94,9 +95,12 @@
                                     <ui:SymbolIcon Symbol="{Binding IconSymbol}" />
                                 </ui:CardControl.Icon>
                                 <ui:CardControl.Header>
-                                    <StackPanel>
+                                    <!-- Name and details on the left, brightness and HDR on the right;
+                                         the controls move under the details when the window is narrow. -->
+                                    <controls:ResponsiveRowPanel Group="displays" PrimaryMinWidth="240">
+                                    <StackPanel VerticalAlignment="Center">
                                         <StackPanel Orientation="Horizontal">
-                                            <ui:TextBlock FontTypography="BodyStrong" Text="{Binding Name}" />
+                                            <ui:TextBlock FontTypography="BodyStrong" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                                             <TextBlock
                                                 Text="{Binding BadgeText}"
                                                 Margin="8,1,0,0"
@@ -105,14 +109,15 @@
                                         </StackPanel>
                                         <TextBlock
                                             Text="{Binding ModeText}"
+                                            TextWrapping="Wrap"
                                             Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                         <TextBlock
                                             Text="{Binding DetailText}"
                                             FontSize="12"
+                                            TextWrapping="Wrap"
                                             Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
                                     </StackPanel>
-                                </ui:CardControl.Header>
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <!-- Brightness: DDC/CI for monitors, SDR content level in HDR,
                                          Windows' own control for a laptop panel. Writes are
                                          coalesced in MonitorControls, so dragging is safe. -->
@@ -152,9 +157,12 @@
                                     </StackPanel>
                                     <ui:ToggleSwitch
                                         Content="HDR"
+                                        VerticalAlignment="Center"
                                         IsChecked="{Binding HdrOn, Mode=TwoWay}"
                                         Visibility="{Binding HdrSupported, Converter={StaticResource BoolToVis}}" />
-                                </StackPanel>
+                                </WrapPanel>
+                                    </controls:ResponsiveRowPanel>
+                                </ui:CardControl.Header>
                             </ui:CardControl>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -178,23 +186,17 @@
                         Command="{Binding ArchiveProfilesCommand}" />
                 </Grid>
 
-                <Grid Margin="0,0,0,12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <!-- All three stretch to the row height so the box and the buttons line up
-                         top and bottom; left to themselves the buttons sit shorter than the box. -->
+                <!-- The box and the buttons stretch to the row height so they line up top and
+                     bottom; left to themselves the buttons sit shorter than the box. On a narrow
+                     window the buttons move under the box. -->
+                <controls:ResponsiveRowPanel Margin="0,0,0,12" PrimaryMinWidth="220" Spacing="8" StackedSpacing="8">
                     <ui:TextBox
-                        Grid.Column="0"
                         VerticalAlignment="Stretch"
                         VerticalContentAlignment="Center"
                         PlaceholderText="Name this setup (e.g. Desk, TV, Racing)…"
                         Text="{Binding NewProfileName, UpdateSourceTrigger=PropertyChanged}" />
+                    <StackPanel Orientation="Horizontal">
                     <ui:Button
-                        Grid.Column="1"
-                        Margin="8,0,0,0"
                         VerticalAlignment="Stretch"
                         Appearance="Primary"
                         Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"
@@ -203,7 +205,6 @@
                         IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}"
                         Command="{Binding SaveProfileCommand}" />
                     <ui:Button
-                        Grid.Column="2"
                         Margin="8,0,0,0"
                         VerticalAlignment="Stretch"
                         Appearance="Secondary"
@@ -211,7 +212,8 @@
                         Content="New preset…"
                         IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}"
                         Command="{Binding NewPresetCommand}" />
-                </Grid>
+                    </StackPanel>
+                </controls:ResponsiveRowPanel>
 
                 <!-- First-run empty state: the tray menu and CLI both explain themselves when
                      there are no profiles; the main window shouldn't be the one that doesn't. -->
@@ -247,6 +249,7 @@
                                          onto a second line instead of running under the buttons
                                          (issue #15). Past two lines it ends in "…", with the
                                          whole name on hover. -->
+                                    <controls:ResponsiveRowPanel Group="profiles" PrimaryMinWidth="250">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
@@ -279,12 +282,15 @@
                                             </TextBlock>
                                         </StackPanel>
                                     </Grid>
-                                </ui:CardControl.Header>
                                 <!-- Stretch every button to the row height. Left alone, the ones
                                      carrying text size 2px taller than the icon-only ones, so the
                                      row of actions reads as ragged. -->
-                                <StackPanel Orientation="Horizontal">
+                                <!-- A WrapPanel, so on a narrow window the buttons wrap onto a second
+                                     line instead of running off the card. Margin 4 all round with -4
+                                     on the panel keeps the 8px gaps and the card edges. -->
+                                <WrapPanel Orientation="Horizontal" Margin="-4" VerticalAlignment="Center">
                                     <ui:Button
+                                        Margin="4"
                                         VerticalAlignment="Stretch"
                                         Appearance="Secondary"
                                         Icon="{ui:SymbolIcon Keyboard24}"
@@ -295,7 +301,7 @@
                                     <!-- Labelled once a shortcut exists, the same way the hotkey
                                          button labels itself with the gesture. -->
                                     <ui:Button
-                                        Margin="8,0,0,0"
+                                        Margin="4"
                                         VerticalAlignment="Stretch"
                                         Appearance="Secondary"
                                         Icon="{ui:SymbolIcon Pin24}"
@@ -304,7 +310,7 @@
                                         Command="{Binding DataContext.CreateShortcutCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                         CommandParameter="{Binding}" />
                                     <ui:Button
-                                        Margin="8,0,0,0"
+                                        Margin="4"
                                         VerticalAlignment="Stretch"
                                         Appearance="Secondary"
                                         Icon="{ui:SymbolIcon BrightnessHigh24}"
@@ -313,7 +319,7 @@
                                         Command="{Binding DataContext.EditMonitorSettingsCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                         CommandParameter="{Binding}" />
                                     <ui:Button
-                                        Margin="8,0,0,0"
+                                        Margin="4"
                                         VerticalAlignment="Stretch"
                                         Appearance="Secondary"
                                         Icon="{ui:SymbolIcon Save24}"
@@ -321,7 +327,7 @@
                                         Command="{Binding DataContext.OverwriteProfileCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                         CommandParameter="{Binding}" />
                                     <ui:Button
-                                        Margin="8,0,0,0"
+                                        Margin="4"
                                         VerticalAlignment="Stretch"
                                         Appearance="Secondary"
                                         Content="Apply"
@@ -331,7 +337,7 @@
                                         Command="{Binding DataContext.ApplyProfileCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                         CommandParameter="{Binding}" />
                                     <ui:Button
-                                        Margin="8,0,0,0"
+                                        Margin="4"
                                         VerticalAlignment="Stretch"
                                         Appearance="Secondary"
                                         Icon="{ui:SymbolIcon Archive24}"
@@ -339,14 +345,16 @@
                                         Command="{Binding DataContext.ArchiveProfilesCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                         CommandParameter="{Binding}" />
                                     <ui:Button
-                                        Margin="8,0,0,0"
+                                        Margin="4"
                                         VerticalAlignment="Stretch"
                                         Appearance="Secondary"
                                         Icon="{ui:SymbolIcon Delete24}"
                                         ToolTip="Delete profile"
                                         Command="{Binding DataContext.DeleteProfileCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                         CommandParameter="{Binding}" />
-                                </StackPanel>
+                                </WrapPanel>
+                                    </controls:ResponsiveRowPanel>
+                                </ui:CardControl.Header>
                             </ui:CardControl>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -365,13 +373,8 @@
                                     Icon="{ui:SymbolIcon Folder24}"
                                     IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
                                     <ui:CardExpander.Header>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                        <controls:ResponsiveRowPanel Group="archive" PrimaryMinWidth="200" Spacing="8">
+                                            <StackPanel VerticalAlignment="Center">
                                                 <ui:TextBlock
                                                     FontTypography="BodyStrong"
                                                     Text="{Binding Name}"
@@ -382,9 +385,8 @@
                                                     FontSize="12"
                                                     Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
                                             </StackPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
                                             <ui:Button
-                                                Grid.Column="1"
-                                                Margin="8,0,0,0"
                                                 VerticalAlignment="Stretch"
                                                 Appearance="Secondary"
                                                 Icon="{ui:SymbolIcon FolderOpen24}"
@@ -392,8 +394,7 @@
                                                 Command="{Binding DataContext.OpenArchiveFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                 CommandParameter="{Binding}" />
                                             <ui:Button
-                                                Grid.Column="2"
-                                                Margin="8,0,8,0"
+                                                Margin="8,0,0,0"
                                                 VerticalAlignment="Stretch"
                                                 Appearance="Secondary"
                                                 Icon="{ui:SymbolIcon ArrowUndo24}"
@@ -402,7 +403,8 @@
                                                 IsEnabled="{Binding DataContext.IsBusy, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBool}}"
                                                 Command="{Binding DataContext.RestoreArchiveFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                 CommandParameter="{Binding}" />
-                                        </Grid>
+                                            </StackPanel>
+                                        </controls:ResponsiveRowPanel>
                                     </ui:CardExpander.Header>
 
                                     <ItemsControl ItemsSource="{Binding Profiles}">
