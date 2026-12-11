@@ -3,7 +3,7 @@
 All notable changes to Vantage Display Manager are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [1.3.4] - 2026-12-10
 
 ### Fixed
 - **Narrow windows no longer squeeze profile names.** When the window is too narrow for a
