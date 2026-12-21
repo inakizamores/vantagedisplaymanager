@@ -3,6 +3,15 @@
 All notable changes to Vantage Display Manager are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 
+## [1.3.7] - 2026-12-21
+
+### Changed
+- **Switching between HDR and SDR is fast again.** 1.3.6 waited a fixed second or more on every
+  switch to make sure "Automatically manage color for apps" stayed off. Vantage now only sets it
+  for profiles that end in SDR, the only place Windows uses it, and it watches for the graphics
+  driver's own change instead of waiting: usually the driver has already turned it off and
+  nothing more is done. It still catches the case where HDR was turned off outside Vantage.
+
 ## [1.3.6] - 2026-12-21
 
 ### Fixed

@@ -35,4 +35,26 @@ public class ApplyGuardTests
     [InlineData(false, false, false, true)]
     public void Depth_IsAppliedOnlyInTheModeItBelongsTo(bool? wanted, bool supported, bool now, bool expected) =>
         Assert.Equal(expected, ApplyEngine.DepthBelongsToMode(wanted, supported, now));
+
+    [Theory]
+    // Ends in SDR, whether asked for or left alone: Windows uses the setting, so it applies.
+    [InlineData(false, false, true)]
+    [InlineData(null, false, true)]
+    // Ends in HDR: Windows doesn't use it, and NVIDIA sets it with the 10 bpc switch anyway.
+    [InlineData(null, true, false)]
+    [InlineData(true, true, false)]
+    // The HDR switch failed: the profile meant HDR.
+    [InlineData(true, false, false)]
+    // Asked for SDR but HDR stayed on.
+    [InlineData(false, true, false)]
+    public void AutoColor_IsSetOnlyWhenTheDisplayEndsInSdr(bool? wanted, bool hdrNow, bool expected) =>
+        Assert.Equal(expected, ApplyEngine.AutoColorBelongsToMode(wanted, hdrNow));
+
+    [Theory]
+    [InlineData(8, 10, true)]    // more bits: NVIDIA turns it on
+    [InlineData(10, 8, false)]   // fewer bits: NVIDIA turns it off
+    [InlineData(null, 8, null)]  // depth wasn't readable: unknown
+    [InlineData(8, 8, null)]     // a rewrite at the same depth: no move expected
+    public void DepthChange_PredictsTheDriversOwnMove(int? from, int to, bool? expected) =>
+        Assert.Equal(expected, new ApplyEngine.DepthChange(from, to).DriverSetsAutoColor);
 }
