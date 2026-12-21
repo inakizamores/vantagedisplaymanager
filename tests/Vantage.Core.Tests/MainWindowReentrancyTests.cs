@@ -17,6 +17,7 @@ namespace Vantage.Core.Tests;
 /// inside CreateWindowEx, before the call that creates the window's HWND returns. They use a
 /// plain off-screen Window, never the real App or MainWindow, so nothing touches user data.
 /// </summary>
+[Collection(TimingSensitiveCollection.Name)]
 public class MainWindowReentrancyTests
 {
     [Fact]

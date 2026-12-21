@@ -20,6 +20,7 @@ namespace Vantage.Core.Tests;
 /// simulated monitors — a well-behaved one, one that is slow, one that never answers, one that
 /// refuses, one whose handle goes stale — since a real monitor can't be made to misbehave on cue.
 /// </summary>
+[Collection(TimingSensitiveCollection.Name)]
 public class MonitorControlsTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "vantage-ddc-" + Guid.NewGuid().ToString("N"));
