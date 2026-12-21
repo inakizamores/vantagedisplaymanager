@@ -3,7 +3,7 @@
 All notable changes to Vantage Display Manager are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [1.3.5] - 2026-12-21
 
 ### Added
 - **Profiles remember "Automatically manage color for apps".** Windows only uses this switch in
