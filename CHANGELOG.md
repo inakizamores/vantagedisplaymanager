@@ -3,7 +3,7 @@
 All notable changes to Vantage Display Manager are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [1.3.8] - 2026-12-21
 
 ### Fixed
 - **Clicking the tray icon can no longer close Vantage.** If a second click arrived while the
