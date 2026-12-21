@@ -12,6 +12,7 @@ namespace Vantage.Core.Tests;
 /// still honours the full budget when the hardware is slow, and a transient driver error while
 /// an output re-trains does not end the wait early.
 /// </summary>
+[Collection(TimingSensitiveCollection.Name)]
 public class ApplyEngineWaitTests
 {
     private static readonly TimeSpan Budget = TimeSpan.FromMilliseconds(600);
