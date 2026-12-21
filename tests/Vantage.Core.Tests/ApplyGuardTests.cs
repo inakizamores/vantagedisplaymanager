@@ -35,4 +35,18 @@ public class ApplyGuardTests
     [InlineData(false, false, false, true)]
     public void Depth_IsAppliedOnlyInTheModeItBelongsTo(bool? wanted, bool supported, bool now, bool expected) =>
         Assert.Equal(expected, ApplyEngine.DepthBelongsToMode(wanted, supported, now));
+
+    [Theory]
+    // Ends in SDR, whether asked for or left alone: Windows acts on the setting, so it applies.
+    [InlineData(false, false, true)]
+    [InlineData(null, false, true)]
+    // Ends in HDR: Windows ignores it there.
+    [InlineData(null, true, false)]
+    [InlineData(true, true, false)]
+    // The HDR switch failed: the profile meant HDR, so its SDR-only setting stays out of it.
+    [InlineData(true, false, false)]
+    // Asked for SDR but HDR stayed on.
+    [InlineData(false, true, false)]
+    public void AutoColor_IsAppliedOnlyWhenTheDisplayEndsInSdr(bool? wanted, bool hdrNow, bool expected) =>
+        Assert.Equal(expected, ApplyEngine.AutoColorBelongsToMode(wanted, hdrNow));
 }

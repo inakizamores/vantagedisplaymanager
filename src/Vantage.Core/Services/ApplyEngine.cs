@@ -15,6 +15,7 @@ public enum ApplyStepKind
     ApplyDpi,
     ApplyHdr,
     ApplyColorDepth,
+    ApplyAutoColorManagement,
     ApplySdrWhiteLevel,
     MonitorSettings,
     Verify,
@@ -257,6 +258,9 @@ public sealed class ApplyEngine(DisplayService displayService, MonitorControls? 
                     await ApplyColorDepthAsync(wanted, live, rewriteColor, Report, ct).ConfigureAwait(false);
                 else
                     Report(ApplyStepKind.ApplyColorDepth, $"{live.Identity.FriendlyName}: HDR did not change, so its color depth was left alone");
+                // After the depth step: on NVIDIA a depth change switches color management on or off by itself.
+                if (AutoColorBelongsToMode(wanted.HdrEnabled, hdrNow))
+                    await ApplyAutoColorManagementAsync(wanted, live, luid, Report, ct).ConfigureAwait(false);
                 ApplySdrWhiteLevel(wanted, live, luid, Report);
             }
 
@@ -817,6 +821,50 @@ public sealed class ApplyEngine(DisplayService displayService, MonitorControls? 
     /// </summary>
     internal static bool DepthBelongsToMode(bool? wantedHdr, bool hdrSupported, bool hdrNow) =>
         wantedHdr is not { } wanted || !hdrSupported || wanted == hdrNow;
+
+    /// <summary>
+    /// Windows only acts on "Automatically manage color for apps" in SDR, so a profile sets it only
+    /// for a display that ends in SDR. Not after an HDR switch that failed: the profile meant HDR.
+    /// </summary>
+    internal static bool AutoColorBelongsToMode(bool? wantedHdr, bool hdrNow) =>
+        wantedHdr != true && !hdrNow;
+
+    /// <summary>
+    /// Sets Windows' "Automatically manage color for apps" (ACM) to the profile's choice, verified by
+    /// reading it back. Left on in SDR it can make the picture look gray. 24H2+ only.
+    /// </summary>
+    private static async Task ApplyAutoColorManagementAsync(
+        ProfileDisplay wanted, DisplayState live, LUID luid,
+        Action<ApplyStepKind, string> report, CancellationToken ct)
+    {
+        if (wanted.AutoColorManagement is not { } enable || !WindowsVersion.IsWindows11_24H2OrGreater)
+            return;
+        var targetId = live.Address.TargetId;
+        if (ReadAutoColorManagement(luid, targetId) is not { } current || current == enable)
+            return;
+
+        var state = enable ? "on" : "off";
+        for (var attempt = 1; attempt <= SetterRetries; attempt++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var err = CcdApi.SetWcgState(luid, targetId, enable);
+            if (err != 0)
+                report(ApplyStepKind.ApplyAutoColorManagement, $"{live.Identity.FriendlyName}: color management setter returned {err} (attempt {attempt})");
+            if (await PollUntilAsync(() => ReadAutoColorManagement(luid, targetId) == enable,
+                    TimeSpan.FromMilliseconds(600 * attempt), ct, checkFirst: true).ConfigureAwait(false))
+            {
+                report(ApplyStepKind.ApplyAutoColorManagement, $"{live.Identity.FriendlyName}: automatic color management turned {state}");
+                return;
+            }
+        }
+        report(ApplyStepKind.ApplyAutoColorManagement, $"{live.Identity.FriendlyName}: could not turn automatic color management {state}");
+    }
+
+    private static bool? ReadAutoColorManagement(LUID luid, uint targetId)
+    {
+        var info = CcdApi.GetAdvancedColorInfo2(luid, targetId);
+        return info.Succeeded && info.Value.WideColorSupported ? info.Value.WideColorUserEnabled : null;
+    }
 
     /// <summary>
     /// True for an SDR output the driver is labelling as BT.2020, which versions before 1.1.3 could

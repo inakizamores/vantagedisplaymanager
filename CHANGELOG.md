@@ -3,6 +3,15 @@
 All notable changes to Vantage Display Manager are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **Profiles remember "Automatically manage color for apps".** Windows only uses this switch in
+  SDR, and when it is on it can make an SDR picture look gray. Saving a profile now records how
+  the switch is set, SDR presets made in the preset editor keep it off, and applying a profile
+  that ends in SDR puts it back. Profiles saved before this version leave it alone until you
+  save them again. Needs Windows 11 24H2 or later.
+
 ## [1.3.4] - 2026-12-10
 
 ### Fixed

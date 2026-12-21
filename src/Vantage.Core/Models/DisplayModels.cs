@@ -43,6 +43,11 @@ public sealed record HdrInfo
     public uint BitsPerColorChannel { get; init; }
     public string? ColorEncoding { get; init; }
     public double? SdrWhiteLevelNits { get; init; }
+    /// <summary>
+    /// "Automatically manage color for apps" (ACM) as the user has it set, which Windows only acts
+    /// on in SDR. 24H2+ only; null on older builds and on displays that can't do wide color.
+    /// </summary>
+    public bool? AutoColorManagement { get; init; }
 }
 
 public sealed record DpiInfo

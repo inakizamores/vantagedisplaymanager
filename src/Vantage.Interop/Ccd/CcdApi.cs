@@ -180,6 +180,17 @@ public static class CcdApi
         return NativeMethods.DisplayConfigSetDeviceInfo(ref packet);
     }
 
+    /// <summary>Windows 11 24H2+ only. Turns automatic color management (wide color in SDR) on or off.</summary>
+    public static int SetWcgState(LUID adapterId, uint targetId, bool enable)
+    {
+        var packet = new DISPLAYCONFIG_SET_WCG_STATE
+        {
+            Header = Header<DISPLAYCONFIG_SET_WCG_STATE>(DISPLAYCONFIG_DEVICE_INFO_TYPE.SetWcgState, adapterId, targetId),
+            EnableWcg = enable,
+        };
+        return NativeMethods.DisplayConfigSetDeviceInfo(ref packet);
+    }
+
     /// <summary>Undocumented API. DPI rides the CCD source, keyed here by adapter + source id.</summary>
     public static CcdResult<DISPLAYCONFIG_GET_SOURCE_DPI_SCALE> GetSourceDpiScale(LUID adapterId, uint sourceId)
     {

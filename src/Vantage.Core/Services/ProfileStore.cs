@@ -360,6 +360,8 @@ public sealed class ProfileStore
             HdrEnabled = d.Hdr.Supported ? d.Hdr.Enabled : null,
             SdrWhiteLevelNits = d.Hdr is { Enabled: true, SdrWhiteLevelNits: not null } ? d.Hdr.SdrWhiteLevelNits : null,
             ColorDepthBpc = d.OutputBpc,
+            // Windows only acts on it in SDR, so an HDR profile has no say in it.
+            AutoColorManagement = d.Hdr.Enabled ? null : d.Hdr.AutoColorManagement,
         }).ToList(),
         Replay = AudioOnlyDisplays.Without(snapshot.Replay, leaveOut),
     };
