@@ -3,6 +3,14 @@
 All notable changes to Vantage Display Manager are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 
+## [1.3.6] - 2026-12-21
+
+### Fixed
+- **HDR profiles keep "Automatically manage color for apps" off.** 1.3.5 set it before turning
+  HDR on, but on NVIDIA the switch to 10-bit color that follows turns it back on by itself.
+  Every profile now sets it last, after the color depth, waits out that late switch, and checks
+  that the setting holds. Saving an HDR profile records the setting too.
+
 ## [1.3.5] - 2026-12-21
 
 ### Added

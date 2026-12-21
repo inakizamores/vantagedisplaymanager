@@ -19,8 +19,8 @@ public sealed record ProfileDisplay
     public int? ColorDepthBpc { get; init; }
     /// <summary>
     /// Windows' "Automatically manage color for apps" (ACM) for this display. Windows only acts on it
-    /// in SDR, where it can make the picture look gray, and only takes it in SDR: an SDR profile sets
-    /// it after the HDR step, an HDR profile on the way into HDR. Null: the profile leaves it alone.
+    /// in SDR, where left on it can make the picture look gray, but every profile sets it, HDR ones
+    /// too, so it is right when HDR goes off later. Null: the profile leaves it alone.
     /// </summary>
     public bool? AutoColorManagement { get; init; }
     /// <summary>Reserved for vendor blobs (Surround/Eyefinity/DRS) — BLUEPRINT P5.</summary>

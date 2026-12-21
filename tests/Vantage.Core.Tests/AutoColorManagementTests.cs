@@ -29,20 +29,15 @@ public class AutoColorManagementTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Capture_InSdr_RecordsTheSetting(bool on)
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    // HDR profiles record it too: Windows takes the switch in HDR and uses it once HDR goes off.
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public void Capture_RecordsTheSetting(bool hdr, bool on)
     {
-        var profile = ProfileStore.FromSnapshot(Snapshot(hdr: false, autoColor: on), "sdr");
+        var profile = ProfileStore.FromSnapshot(Snapshot(hdr, autoColor: on), "profile");
         Assert.All(profile.Displays, d => Assert.Equal(on, d.AutoColorManagement));
-    }
-
-    [Fact]
-    public void Capture_InHdr_LeavesItAlone()
-    {
-        // Windows ignores the setting in HDR, so an HDR profile has no say in it.
-        var profile = ProfileStore.FromSnapshot(Snapshot(hdr: true, autoColor: true), "hdr");
-        Assert.All(profile.Displays, d => Assert.Null(d.AutoColorManagement));
     }
 
     [Fact]
