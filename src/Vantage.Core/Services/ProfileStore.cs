@@ -360,8 +360,7 @@ public sealed class ProfileStore
             HdrEnabled = d.Hdr.Supported ? d.Hdr.Enabled : null,
             SdrWhiteLevelNits = d.Hdr is { Enabled: true, SdrWhiteLevelNits: not null } ? d.Hdr.SdrWhiteLevelNits : null,
             ColorDepthBpc = d.OutputBpc,
-            // Recorded in SDR only, where what Windows reports is the switch the user sees.
-            AutoColorManagement = d.Hdr.Enabled ? null : d.Hdr.AutoColorManagement,
+            AutoColorManagement = d.Hdr.AutoColorManagement,
         }).ToList(),
         Replay = AudioOnlyDisplays.Without(snapshot.Replay, leaveOut),
     };
