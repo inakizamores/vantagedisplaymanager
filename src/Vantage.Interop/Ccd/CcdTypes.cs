@@ -435,6 +435,21 @@ public struct DISPLAYCONFIG_SET_HDR_STATE
     }
 }
 
+/// <summary>Windows 11 24H2+. The "Automatically manage color for apps" switch (ACM), which only acts in SDR.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct DISPLAYCONFIG_SET_WCG_STATE
+{
+    public DISPLAYCONFIG_DEVICE_INFO_HEADER Header;
+    /// <summary>Bitfield: enableWcg:1.</summary>
+    public uint Value;
+
+    public bool EnableWcg
+    {
+        readonly get => (Value & 0x1) != 0;
+        set => Value = value ? Value | 0x1u : Value & ~0x1u;
+    }
+}
+
 /// <summary>
 /// Undocumented (type -3). Values are steps relative to the OS-recommended scale, indexing
 /// the fixed 100..500 table. Struct size asserted at 0x20 by every known implementation.

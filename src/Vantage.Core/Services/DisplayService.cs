@@ -287,6 +287,7 @@ public sealed class DisplayService
                     BitsPerColorChannel = v.BitsPerColorChannel,
                     ColorEncoding = v.ColorEncoding.ToString(),
                     SdrWhiteLevelNits = sdrNits,
+                    AutoColorManagement = v.WideColorSupported ? v.WideColorUserEnabled : null,
                 };
             }
         }

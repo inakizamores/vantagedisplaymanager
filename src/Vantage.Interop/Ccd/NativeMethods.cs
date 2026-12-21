@@ -66,6 +66,9 @@ internal static partial class NativeMethods
     internal static extern int DisplayConfigSetDeviceInfo(ref DISPLAYCONFIG_SET_HDR_STATE requestPacket);
 
     [DllImport(User32, ExactSpelling = true)]
+    internal static extern int DisplayConfigSetDeviceInfo(ref DISPLAYCONFIG_SET_WCG_STATE requestPacket);
+
+    [DllImport(User32, ExactSpelling = true)]
     internal static extern int DisplayConfigSetDeviceInfo(ref DISPLAYCONFIG_SET_SOURCE_DPI_SCALE requestPacket);
 
     [DllImport(User32, ExactSpelling = true)]

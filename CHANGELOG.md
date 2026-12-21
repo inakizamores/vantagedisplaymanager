@@ -3,6 +3,16 @@
 All notable changes to Vantage Display Manager are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 
+## [1.3.5] - 2026-12-21
+
+### Added
+- **Profiles remember "Automatically manage color for apps".** Windows only uses this switch in
+  SDR, and when it is on it can make an SDR picture look gray. Saving a profile now records how
+  the switch is set, presets made in the preset editor keep it off, and applying a profile puts
+  it back. Windows only takes the switch in SDR, so an HDR profile sets it on the way into HDR,
+  and it is already right when HDR goes off again. Profiles saved before this version leave it
+  alone until you save them again. Needs Windows 11 24H2 or later.
+
 ## [1.3.4] - 2026-12-10
 
 ### Fixed
