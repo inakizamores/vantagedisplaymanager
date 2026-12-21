@@ -13,8 +13,10 @@ public partial class App : Application
     private Vantage.App.Services.HotkeyService? _hotkeys;
     private DisplayChangeWatcher? _displayWatcher;
 
+    private MainWindowPresenter<MainWindow>? _mainWindow;
+
     public MainViewModel ViewModel { get; private set; } = null!;
-    public MainWindow? MainAppWindow { get; private set; }
+    public MainWindow? MainAppWindow => _mainWindow?.Window;
 
     /// <summary>
     /// Launch decisions — single instance, and the preset-shortcut fast paths — are made in
@@ -100,6 +102,14 @@ public partial class App : Application
             _ = ViewModel.RefreshAsync();
         });
 
+        _mainWindow = new MainWindowPresenter<MainWindow>(
+            () => new MainWindow { DataContext = ViewModel },
+            window => window.IsVisibleChanged += (_, e) =>
+            {
+                if (e.NewValue is false)
+                    MemoryTrimmer.Schedule();
+            });
+
         CreateTrayIcon();
 
         // Serve the other end of the shortcut fast path from now on.
@@ -137,7 +147,11 @@ public partial class App : Application
             IconSource = new System.Windows.Media.Imaging.BitmapImage(
                 new Uri("pack://application:,,,/Assets/vantage.ico")),
         };
-        _trayIcon.TrayLeftMouseUp += (_, _) => ShowMainWindow();
+        // The click arrives straight from the tray icon's own window procedure, outside any
+        // dispatcher operation, so an exception there skips DispatcherUnhandledException and
+        // ends the process. Queue the work instead: a failure is then logged and announced.
+        // BeginInvoke, not InvokeAsync: InvokeAsync keeps the exception in its task, unseen.
+        _trayIcon.TrayLeftMouseUp += (_, _) => Dispatcher.BeginInvoke(new Action(ShowMainWindow));
         _trayIcon.ContextMenu = BuildTrayMenu();
         _trayIcon.ContextMenu.Opened += async (_, _) =>
         {
@@ -217,27 +231,12 @@ public partial class App : Application
         }
     }
 
-    public void ShowMainWindow()
-    {
-        if (MainAppWindow is null)
-        {
-            MainAppWindow = new MainWindow { DataContext = ViewModel };
-            MainAppWindow.Closed += (_, _) => MainAppWindow = null;
-            MainAppWindow.IsVisibleChanged += (_, e) =>
-            {
-                if (e.NewValue is false)
-                    MemoryTrimmer.Schedule();
-            };
-            MainAppWindow.Show();
-        }
-        else
-        {
-            MainAppWindow.Show();
-            if (MainAppWindow.WindowState == WindowState.Minimized)
-                MainAppWindow.WindowState = WindowState.Normal;
-            MainAppWindow.Activate();
-        }
-    }
+    /// <summary>
+    /// Shows the main window, creating it if needed. A request that arrives while a show is
+    /// already in progress (a second tray click during the first one) is ignored; see
+    /// <see cref="MainWindowPresenter{TWindow}"/>.
+    /// </summary>
+    public void ShowMainWindow() => _mainWindow?.Show();
 
     private void OnUserPreferenceChanged(object? sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
     {

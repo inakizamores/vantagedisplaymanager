@@ -3,6 +3,15 @@
 All notable changes to Vantage Display Manager are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/).
 
+## [1.3.8] - 2026-12-21
+
+### Fixed
+- **Clicking the tray icon can no longer close Vantage.** If a second click arrived while the
+  window was still opening, Vantage could stop with "The root Visual of a VisualTarget cannot
+  have a parent". A click that comes in while the window is opening is now ignored, because the
+  window is already on its way. If opening the window ever fails, the error goes to the log and
+  a notification, and Vantage keeps running.
+
 ## [1.3.7] - 2026-12-21
 
 ### Changed
