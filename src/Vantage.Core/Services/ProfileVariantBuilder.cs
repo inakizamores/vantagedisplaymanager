@@ -95,10 +95,10 @@ public static class ProfileVariantBuilder
                 ? (o.Hdr == true ? 10 : 8)
                 : live.OutputBpc;
 
-            // An SDR preset keeps color management off for the same reason it pins 8 bpc: left on,
-            // the SDR picture can look gray. Without an override the display keeps what it has now.
+            // Presets keep color management off, HDR ones too (they set it on the way into HDR):
+            // left on, the SDR picture can look gray. Without an override the display keeps what it has.
             var autoColor = hasOverride && o.Hdr is not null && live.Hdr.Supported
-                ? (o.Hdr == true ? null : live.Hdr.AutoColorManagement is null ? null : false)
+                ? (live.Hdr.AutoColorManagement is null ? null : false)
                 : (live.Hdr.Enabled ? null : live.Hdr.AutoColorManagement);
 
             displays.Add(new ProfileDisplay

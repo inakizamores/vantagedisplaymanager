@@ -244,6 +244,10 @@ public sealed class ApplyEngine(DisplayService displayService, MonitorControls? 
                 };
 
                 await ApplyDpiAsync(wanted, live, luid, Report, ct).ConfigureAwait(false);
+                // Going into HDR: Windows only takes the color management switch in SDR, so it is set
+                // now, while still in SDR, and is already right whenever HDR goes off again.
+                if (AutoColorBeforeHdr(wanted.HdrEnabled, live.Hdr.Enabled))
+                    await ApplyAutoColorManagementAsync(wanted, live, luid, Report, ct).ConfigureAwait(false);
                 await ApplyHdrAsync(wanted, live, luid, Report, ct).ConfigureAwait(false);
                 // Leaving HDR rewrites too: what an older version pinned there only shows once it is off.
                 // Never for a display that ends up in HDR: an unneeded color write there makes the
@@ -823,11 +827,19 @@ public sealed class ApplyEngine(DisplayService displayService, MonitorControls? 
         wantedHdr is not { } wanted || !hdrSupported || wanted == hdrNow;
 
     /// <summary>
-    /// Windows only acts on "Automatically manage color for apps" in SDR, so a profile sets it only
-    /// for a display that ends in SDR. Not after an HDR switch that failed: the profile meant HDR.
+    /// Windows only acts on "Automatically manage color for apps" in SDR, so after the HDR step a
+    /// profile sets it only for a display that ends in SDR. Not after an HDR switch that failed:
+    /// the profile meant HDR, and its setting was already sent on the way in.
     /// </summary>
     internal static bool AutoColorBelongsToMode(bool? wantedHdr, bool hdrNow) =>
         wantedHdr != true && !hdrNow;
+
+    /// <summary>
+    /// An HDR profile sets it on the way into HDR, while the display is still in SDR. A display
+    /// already in HDR is left alone: Windows doesn't take the switch there.
+    /// </summary>
+    internal static bool AutoColorBeforeHdr(bool? wantedHdr, bool liveHdr) =>
+        wantedHdr == true && !liveHdr;
 
     /// <summary>
     /// Sets Windows' "Automatically manage color for apps" (ACM) to the profile's choice, verified by

@@ -49,4 +49,16 @@ public class ApplyGuardTests
     [InlineData(false, true, false)]
     public void AutoColor_IsAppliedOnlyWhenTheDisplayEndsInSdr(bool? wanted, bool hdrNow, bool expected) =>
         Assert.Equal(expected, ApplyEngine.AutoColorBelongsToMode(wanted, hdrNow));
+
+    [Theory]
+    // Going into HDR from SDR: set it now, while Windows still takes it.
+    [InlineData(true, false, true)]
+    // Already in HDR: Windows doesn't take it there.
+    [InlineData(true, true, false)]
+    // Not an HDR profile: the step after HDR handles it.
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(null, false, false)]
+    public void AutoColor_IsSetBeforeHdrOnlyFromSdr(bool? wanted, bool liveHdr, bool expected) =>
+        Assert.Equal(expected, ApplyEngine.AutoColorBeforeHdr(wanted, liveHdr));
 }
