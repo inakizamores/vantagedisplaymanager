@@ -18,9 +18,9 @@ public sealed record ProfileDisplay
     /// <summary>Output color depth (bpc) via the GPU vendor API. HDR presets pin 10, SDR presets pin 8 — leaving it floating causes washed-out colors when the driver keeps the wrong depth across HDR toggles.</summary>
     public int? ColorDepthBpc { get; init; }
     /// <summary>
-    /// Windows' "Automatically manage color for apps" (ACM) for this display. Windows only acts on it
-    /// in SDR, where left on it can make the picture look gray, but every profile sets it, HDR ones
-    /// too, so it is right when HDR goes off later. Null: the profile leaves it alone.
+    /// Windows' "Automatically manage color for apps" (ACM) for this display, set when the profile
+    /// ends in SDR, the only place Windows uses it; left on, it can make the picture look gray.
+    /// HDR profiles keep the value but don't set it. Null: the profile leaves it alone.
     /// </summary>
     public bool? AutoColorManagement { get; init; }
     /// <summary>Reserved for vendor blobs (Surround/Eyefinity/DRS) — BLUEPRINT P5.</summary>

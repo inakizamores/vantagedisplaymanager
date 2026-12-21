@@ -254,14 +254,14 @@ public sealed class ApplyEngine(DisplayService displayService, MonitorControls? 
                 var hdrNow = live.Hdr.Supported && wanted.HdrEnabled is not null
                     ? VerifyHdr(luid, live.Address.TargetId, expected: true)
                     : live.Hdr.Enabled;
-                var depthChanged = false;
+                DepthChange? depthChange = null;
                 if (DepthBelongsToMode(wanted.HdrEnabled, live.Hdr.Supported, hdrNow))
-                    depthChanged = await ApplyColorDepthAsync(wanted, live, rewriteColor, Report, ct).ConfigureAwait(false);
+                    depthChange = await ApplyColorDepthAsync(wanted, live, rewriteColor, Report, ct).ConfigureAwait(false);
                 else
                     Report(ApplyStepKind.ApplyColorDepth, $"{live.Identity.FriendlyName}: HDR did not change, so its color depth was left alone");
-                // Last of the color steps: on NVIDIA a depth change switches color management on or off
-                // by itself a moment later (8 -> 10 bpc turns it on, also on the way into HDR).
-                await ApplyAutoColorManagementAsync(wanted, live, luid, depthChanged, Report, ct).ConfigureAwait(false);
+                // Last of the color steps, and only where Windows uses it: in SDR.
+                if (AutoColorBelongsToMode(wanted.HdrEnabled, hdrNow))
+                    await ApplyAutoColorManagementAsync(wanted, live, luid, depthChange, Report, ct).ConfigureAwait(false);
                 ApplySdrWhiteLevel(wanted, live, luid, Report);
             }
 
@@ -784,19 +784,31 @@ public sealed class ApplyEngine(DisplayService displayService, MonitorControls? 
     /// Runs after the HDR step: the driver often flips bpc on its own during an HDR toggle,
     /// and this pins it to the profile's intent (10 for HDR, 8 for SDR presets).
     /// </summary>
-    /// <returns>True when it wrote the depth.</returns>
-    private static async Task<bool> ApplyColorDepthAsync(
+    /// <summary>A depth write: from what (null when it couldn't be read) to what.</summary>
+    internal readonly record struct DepthChange(int? From, int To)
+    {
+        /// <summary>
+        /// Where NVIDIA moves color management by itself, about 130 ms after the write (measured on
+        /// an RTX 5070 Ti, 26H2): more bits turn it on, fewer turn it off. Null when unknown.
+        /// </summary>
+        public bool? DriverSetsAutoColor => From is { } from && from != To ? To > from : null;
+    }
+
+    /// <returns>The change it wrote, or null when it wrote nothing.</returns>
+    private static async Task<DepthChange?> ApplyColorDepthAsync(
         ProfileDisplay wanted, DisplayState live, bool rewrite,
         Action<ApplyStepKind, string> report, CancellationToken ct)
     {
         if (wanted.ColorDepthBpc is not { } bpc)
-            return false;
+            return null;
         if (live.GdiDeviceName is not { Length: > 0 } gdiName)
-            return false;
+            return null;
         if (!Vantage.Interop.Nvidia.NvApi.TryGetDisplayId(gdiName, out var displayId))
-            return false; // non-NVIDIA output — nothing to do on this GPU
-        if (!rewrite && Vantage.Interop.Nvidia.NvApi.GetOutputBpc(displayId) == bpc)
-            return false;
+            return null; // non-NVIDIA output — nothing to do on this GPU
+        var from = Vantage.Interop.Nvidia.NvApi.GetOutputBpc(displayId);
+        if (!rewrite && from == bpc)
+            return null;
+        var change = new DepthChange(from, bpc);
 
         for (var attempt = 1; attempt <= SetterRetries; attempt++)
         {
@@ -810,11 +822,11 @@ public sealed class ApplyEngine(DisplayService displayService, MonitorControls? 
                     TimeSpan.FromMilliseconds(600 * attempt), ct).ConfigureAwait(false))
             {
                 report(ApplyStepKind.ApplyColorDepth, $"{live.Identity.FriendlyName}: output color depth set to {bpc} bpc");
-                return true;
+                return change;
             }
         }
         report(ApplyStepKind.ApplyColorDepth, $"{live.Identity.FriendlyName}: could not verify {bpc} bpc (display/link may not support it at this mode)");
-        return true;
+        return change;
     }
 
     /// <summary>
@@ -825,25 +837,46 @@ public sealed class ApplyEngine(DisplayService displayService, MonitorControls? 
     internal static bool DepthBelongsToMode(bool? wantedHdr, bool hdrSupported, bool hdrNow) =>
         wantedHdr is not { } wanted || !hdrSupported || wanted == hdrNow;
 
-    /// <summary>How long a depth change takes to flip color management by itself (about 130 ms measured), with margin.</summary>
+    /// <summary>
+    /// Windows only uses "Automatically manage color for apps" in SDR, so only a display that ends in
+    /// SDR has it set. In HDR, NVIDIA turns it on with the switch to 10 bpc anyway, and fighting that
+    /// would only make every switch into HDR slower. Not after an HDR switch that failed either.
+    /// </summary>
+    internal static bool AutoColorBelongsToMode(bool? wantedHdr, bool hdrNow) =>
+        wantedHdr != true && !hdrNow;
+
+    /// <summary>Longest wait for the driver's own move after a depth write (about 130 ms measured).</summary>
     private static readonly TimeSpan AutoColorSettle = TimeSpan.FromMilliseconds(500);
 
     /// <summary>
-    /// Sets Windows' "Automatically manage color for apps" (ACM) to the profile's choice. Windows
-    /// only acts on it in SDR, where left on it can make the picture look gray, but takes it in HDR
-    /// too, so an HDR profile sets it as well and it is right when HDR goes off later. 24H2+ only.
-    /// A depth change just before can flip it a moment later, so it is waited out and the setting
-    /// has to hold, not just land.
+    /// Sets Windows' "Automatically manage color for apps" (ACM) to the profile's choice; left on in
+    /// SDR it can make the picture look gray. 24H2+ only. After a depth write the driver moves it by
+    /// itself a moment later, so that move is watched for rather than waited out: usually it is the
+    /// one wanted (10 -> 8 bpc turns it off) and nothing is written at all.
     /// </summary>
     private static async Task ApplyAutoColorManagementAsync(
-        ProfileDisplay wanted, DisplayState live, LUID luid, bool depthChanged,
+        ProfileDisplay wanted, DisplayState live, LUID luid, DepthChange? depthChange,
         Action<ApplyStepKind, string> report, CancellationToken ct)
     {
         if (wanted.AutoColorManagement is not { } enable || !WindowsVersion.IsWindows11_24H2OrGreater)
             return;
         var targetId = live.Address.TargetId;
-        if (depthChanged)
-            await Task.Delay(AutoColorSettle, ct).ConfigureAwait(false);
+
+        // A late move from the driver could still undo a write, unless it has been seen to happen.
+        var lateMovePossible = false;
+        if (depthChange is { } change)
+        {
+            if (change.DriverSetsAutoColor is { } driverValue)
+            {
+                if (ReadAutoColorManagement(luid, targetId) != driverValue)
+                    lateMovePossible = !await PollUntilAsync(() => ReadAutoColorManagement(luid, targetId) == driverValue,
+                        AutoColorSettle, ct, checkFirst: true).ConfigureAwait(false);
+            }
+            else
+            {
+                await Task.Delay(AutoColorSettle, ct).ConfigureAwait(false);
+            }
+        }
 
         var state = enable ? "on" : "off";
         var wrote = false;
@@ -861,10 +894,13 @@ public sealed class ApplyEngine(DisplayService displayService, MonitorControls? 
                 if (!await PollUntilAsync(() => ReadAutoColorManagement(luid, targetId) == enable,
                         TimeSpan.FromMilliseconds(600 * attempt), ct, checkFirst: true).ConfigureAwait(false))
                     continue;
-                // Landed; it still has to hold against a late flip from the driver.
-                await Task.Delay(AutoColorSettle, ct).ConfigureAwait(false);
-                if (ReadAutoColorManagement(luid, targetId) != enable)
-                    continue;
+                if (lateMovePossible)
+                {
+                    await Task.Delay(AutoColorSettle, ct).ConfigureAwait(false);
+                    lateMovePossible = false;
+                    if (ReadAutoColorManagement(luid, targetId) != enable)
+                        continue;
+                }
             }
             if (wrote)
                 report(ApplyStepKind.ApplyAutoColorManagement, $"{live.Identity.FriendlyName}: automatic color management turned {state}");
